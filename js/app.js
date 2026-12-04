@@ -308,7 +308,7 @@ function renderImages(item) {
   $('#article-header').append(strip);
 }
 function articleSlug() {
-  const match = location.hash.match(/^#(?:demo&)?article=(.*)$/);
+  const match = location.hash.match(/^#(?:demo&|local&)?article=(.*)$/);
   return match ? decodeURIComponent(match[1]) : '';
 }
 async function openArticle(id, navigation = 'push', openingTime = null) {
@@ -323,7 +323,7 @@ async function openArticle(id, navigation = 'push', openingTime = null) {
     else saveState();
   }
   if (active?.id === item.id && articleReady) {
-    if (navigation === 'push') history.pushState(null, '', `#${store.demo ? 'demo&' : ''}article=${encodeURIComponent(item.slug)}`);
+    if (navigation === 'push') history.pushState(null, '', `#${hashMode()}article=${encodeURIComponent(item.slug)}`);
     updateReaderButtons();
     closeDrawers();
     return;
@@ -336,7 +336,7 @@ async function openArticle(id, navigation = 'push', openingTime = null) {
   reader.setArticle('', []); $('#article-body').append(text('p', 'Opening article…', 'loading-message'));
   pane.setArticle(null); closeDrawers(); $('#reader-pane').scrollTop = 0;
   $('#reader-position').textContent = `${String(libraryItems.indexOf(libraryItems.find(i => i.id === item.id)) + 1).padStart(2, '0')} / ${String(libraryItems.length).padStart(2, '0')}   ·   THE READING ROOM`;
-  const hash = `#${store.demo ? 'demo&' : ''}article=${encodeURIComponent(item.slug)}`;
+  const hash = `#${hashMode()}article=${encodeURIComponent(item.slug)}`;
   if (navigation === 'replace') history.replaceState(null, '', hash);
   else if (navigation === 'push' && location.hash !== hash) history.pushState(null, '', hash);
   try {
@@ -376,7 +376,8 @@ async function connect(settings = getSettings()) {
   autoFinish.clear(); syncedAt = null;
   libraryItems = []; state = {}; active = null;
   bodies = new Map(); searchIndex = new Map(); notesCache = new Map(); summaries = new Map();
-  $('#mode-badge').textContent = settings.token ? 'PRIVATE' : 'DEMO';
+  $('#mode-badge').textContent = settings.token ? 'PRIVATE' : settings.local ? 'ON THIS DEVICE' : 'DEMO';
+  document.body.classList.toggle('local-library', Boolean(store.local)); showLocalStart(false);
   store.addEventListener('change', event => {
     if (store !== currentStore) return;
     const { status, message } = event.detail;
@@ -428,7 +429,8 @@ async function connect(settings = getSettings()) {
     const first = libraryItems.find(item => item.slug === slug) || lastReading;
     if (first) await openArticle(first.id, slug ? 'replace' : 'preview');
     else {
-      $('#article-header').replaceChildren(text('h1', libraryItems.length ? 'Choose something to read.' : 'A quiet place to read.'));
+      $('#article-header').replaceChildren(text('h1', libraryItems.length ? 'Choose something to read.' : store.local ? 'Your library is empty.' : 'A quiet place to read.'));
+      showLocalStart(Boolean(store.local) && !libraryItems.length);
       reader.setArticle(''); pane.setArticle(null); botBox.render('', {}); updateReaderButtons();
       if (mobile()) showDrawer('library');
     }
@@ -682,6 +684,17 @@ $('#settings-form').addEventListener('submit', async e => {
 });
 $('#export-data').addEventListener('click', async e => {
   e.target.disabled = true;
+  if (store?.local) {
+    // A library on this device has no other copy: export everything, articles included.
+    try {
+      const data = await store.exportLibrary(); const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+      const link = document.createElement('a'); link.href = url; link.download = `reading-library-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(`Whole library exported: ${data.library.length} articles with your highlights and notes. Drop this file into the app to restore it.`);
+    } catch (error) { handleError(error); }
+    finally { e.target.disabled = false; }
+    return;
+  }
   try {
     const data = await store.exportData(); const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url;
@@ -704,9 +717,43 @@ $('#export-pre-v2').addEventListener('click', async () => {
 });
 $('#import-data').addEventListener('change', async e => {
   const file = e.target.files[0]; if (!file) return;
+  if (store?.local) { await addLibraryFile(file); e.target.value = ''; return; }
   try { await store.importData(JSON.parse(await file.text())); notify('Backup merged and saved locally.'); }
   catch (error) { notify(`Import failed: ${error.message}`); }
   e.target.value = '';
+});
+// A library on this device fills from library files: choose one, or drop it anywhere on the page.
+const hashMode = () => store?.local ? 'local&' : store?.demo ? 'demo&' : '';
+function showLocalStart(visible) { $('#local-start').hidden = !visible; if (visible) $('#article-body').replaceChildren(); }
+async function addLibraryFile(file) {
+  const currentStore = store;
+  if (!currentStore?.local) return;
+  try {
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { throw new Error(`${file.name} isn't a JSON library file.`); }
+    const result = await currentStore.importLibrary(data);
+    if (store !== currentStore) return;
+    libraryItems = result.library; fillSources(); renderLibrary();
+    if (libraryItems.length) showLocalStart(false);
+    if (!active && libraryItems.length) $('#article-header').replaceChildren(text('h1', 'Choose something to read.'));
+    const parts = [result.added && `${result.added} new`, result.updated && `${result.updated} updated`].filter(Boolean);
+    notify(parts.length ? `Library file added: ${parts.join(', ')}.` : 'Backup merged into this library.');
+    if (mobile() && result.added) showDrawer('library');
+  } catch (error) { notify(`Couldn't add ${file.name}: ${error.message}`); }
+}
+document.querySelectorAll('[data-library-file]').forEach(input => input.addEventListener('change', async () => {
+  for (const file of input.files) await addLibraryFile(file);
+  input.value = '';
+}));
+window.addEventListener('dragover', event => {
+  if (store?.local && [...(event.dataTransfer?.types || [])].includes('Files')) { event.preventDefault(); document.body.classList.add('file-drop'); }
+});
+window.addEventListener('dragleave', event => { if (!event.relatedTarget) document.body.classList.remove('file-drop'); });
+window.addEventListener('drop', async event => {
+  document.body.classList.remove('file-drop');
+  if (!store?.local || !event.dataTransfer?.files?.length) return;
+  event.preventDefault();
+  for (const file of event.dataTransfer.files) if (/\.json$/i.test(file.name) || file.type === 'application/json') await addLibraryFile(file);
 });
 function closeArticle(navigation = 'push') {
   flushPosition();
@@ -714,7 +761,7 @@ function closeArticle(navigation = 'push') {
   reader.close(); reader.setArticle('', []); pane.setArticle(null); botBox.render('', {}); $('#reader-more').open = false;
   $('#article-header').replaceChildren(text('h1', 'Choose something to read.'));
   $('#reader-position').textContent = 'THE READING ROOM'; $('#reading-progress').textContent = '';
-  if (navigation === 'push') history.pushState(null, '', store?.demo ? '#demo' : location.pathname + location.search);
+  if (navigation === 'push') history.pushState(null, '', store?.local ? '#local' : store?.demo ? '#demo' : location.pathname + location.search);
   renderLibrary(); updateReaderButtons();
   if (mobile()) showDrawer('library');
   else {
@@ -758,8 +805,8 @@ document.addEventListener('keydown', e => {
 });
 function restoreArticle() {
   if (access.blocked || !store) return;
-  if (!/^#(?:demo&)?article=/.test(location.hash)) {
-    if (active && (!location.hash || /^#(?:demo)?$/.test(location.hash))) closeArticle('restore');
+  if (!/^#(?:demo&|local&)?article=/.test(location.hash)) {
+    if (active && (!location.hash || /^#(?:demo|local)?$/.test(location.hash))) closeArticle('restore');
     return;
   }
   try {

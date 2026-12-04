@@ -9,6 +9,8 @@
   <title>Reading Terminal</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#181a18">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="js/app.js"></script>
 </head>
@@ -32,6 +34,20 @@
       <details id="lock-other-options"><summary>Other options</summary>
         <p><a href="#setup">Set up a vault</a></p>
         <p><a href="#replace">Replace vault</a></p>
+      </details>
+    </div>
+  </section>
+  <section id="welcome-screen" class="auth-screen" aria-labelledby="welcome-title" hidden>
+    <div class="auth-card">
+      <p class="section-eyebrow">A QUIET PLACE TO READ</p>
+      <h1 id="welcome-title">Reading terminal</h1>
+      <p>Read what you save, highlight it and keep notes beside it. Your library lives on this device: no account, no sign-up.</p>
+      <button type="button" class="primary" data-local>Start my library</button>
+      <p><a href="#demo" data-demo>Look around the demo first</a></p>
+      <p class="field-help">To fill it, give your AI the <a href="https://github.com/TunaIssaCoding/reading-terminal-kit/blob/main/AI-SETUP.md" target="_blank" rel="noopener noreferrer">setup guide</a>. It turns your Substack, X bookmarks and saved links into a library file that you drop in here.</p>
+      <details id="welcome-sync"><summary>Sync across devices instead</summary>
+        <p class="field-help">Keeps your library in a private GitHub repository, so your phone and computer share it. Needs a GitHub account.</p>
+        <p><a href="#setup">Set up sync with GitHub</a></p>
       </details>
     </div>
   </section>
@@ -129,6 +145,7 @@
         </div>
         <span id="search-status" role="status"></span>
         <button id="lucky-button" type="button" title="Open a random article you haven't read">Feeling lucky</button>
+        <label class="local-only add-file-button" title="Add articles from a library file your AI made">+ Add a library file<input type="file" accept=".json,application/json" multiple data-library-file></label>
       </div>
       <div id="library-scroll">
         <nav id="library" aria-label="Articles" data-density="compact"></nav>
@@ -151,6 +168,12 @@
       </div>
       <div id="article-header"></div>
       <div id="article-body" class="article-body"></div>
+      <section id="local-start" class="local-start" hidden aria-labelledby="local-start-title">
+        <h2 id="local-start-title">Add your first articles</h2>
+        <p>Ask your AI to make a <strong>library file</strong> from your Substack subscriptions, your X bookmarks or links you've saved. The <a href="https://github.com/TunaIssaCoding/reading-terminal-kit/blob/main/AI-SETUP.md" target="_blank" rel="noopener noreferrer">AI setup guide</a> tells it exactly what to make. Paste the guide's link to your AI, or upload the guide itself.</p>
+        <label class="primary file-button">Choose a library file<input type="file" accept=".json,application/json" multiple data-library-file></label>
+        <p class="field-help">Or drop the file anywhere on this page. Add new files whenever your AI makes them: articles you already have are updated, never duplicated. Everything stays on this device, so use Settings → Export backup now and then.</p>
+      </section>
       <div id="anchor-warnings" role="status"></div>
       <section id="bot-box" hidden></section>
       <footer class="reader-footer"><span>SELECT A PASSAGE, THEN <kbd>h</kbd> TO THINK IN THE MARGINS</span><span id="reading-progress">0%</span></footer>

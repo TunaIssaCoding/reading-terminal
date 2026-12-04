@@ -53,6 +53,15 @@ export function saveSettings(settings) {
   return { ...value };
 }
 
+/** A new slug from a title or address: lowercase words joined by hyphens, unique among `taken`. */
+export function uniqueSlug(value, taken = new Set()) {
+  const base = String(value || 'article').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/^https?:\/\/(www\.)?/, '').replace(/['’]/g, '').replace(/[^a-z\d]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'article';
+  let slug = base, n = 2;
+  while (taken.has(slug)) slug = `${base}-${n++}`;
+  return slug;
+}
+
 function safeSlug(slug) {
   if (!safeKey(slug) || slug === '.' || slug === '..' || /[\\/\u0000-\u001f\u007f]/.test(slug)) {
     throw new Error('This article has an unsafe or missing slug. Use a single filename without path separators.');
@@ -423,7 +432,9 @@ export class ReadingStore extends EventTarget {
     super();
     this.settings = settingsValue(settings);
     this.demo = !this.settings.token;
-    this.namespace = this.demo ? 'demo:v2' : JSON.stringify([this.settings.owner.toLowerCase(), this.settings.repo.toLowerCase(), this.settings.branch]);
+    // A library on this device: no account and no network, like the demo but empty and kept between visits.
+    this.local = this.demo && settings?.local === true;
+    this.namespace = this.local ? 'local:v1' : this.demo ? 'demo:v2' : JSON.stringify([this.settings.owner.toLowerCase(), this.settings.repo.toLowerCase(), this.settings.branch]);
     this._journalKey = `reading-terminal.pending:${this.namespace}`;
     this._cache = new Map();
     this._queue = new Map();
@@ -468,7 +479,7 @@ export class ReadingStore extends EventTarget {
   }
 
   async _load() {
-    if (this.demo) {
+    if (this.demo && !this.local) {
       try {
         const storage = globalThis.localStorage;
         for (let index = (storage?.length || 0) - 1; index >= 0; index--) {
@@ -481,7 +492,7 @@ export class ReadingStore extends EventTarget {
       this._db = await openCacheDatabase();
       if (this._disposed) return;
       this._db.onversionchange = () => { this._db.close(); this._db = null; this._error(new Error('The local cache changed in another tab. Reload to continue saving offline.')); };
-      if (this.demo) {
+      if (this.demo && !this.local) {
         const cleanup = this._db.transaction(['cache', 'queue', 'backups'], 'readwrite');
         const done = transactionResult(cleanup);
         for (const name of ['cache', 'queue', 'backups']) {
@@ -527,7 +538,10 @@ export class ReadingStore extends EventTarget {
         this._revision = Math.max(this._revision, entry.revision || 0);
       }
     } catch (error) { this._error(new Error(`Could not read the device recovery journal: ${error.message}`)); }
-    if (this.demo) {
+    if (this.local) {
+      if (!this._cache.has('library.json')) this._putCache('library.json', [], null, '[]');
+      if (!this._cache.has('bot/meta.json')) this._putCache('bot/meta.json', { updated_at: null }, null, '{"updated_at":null}');
+    } else if (this.demo) {
       const seeds = { 'library.json': demoLibrary, 'user/state.json': demoState, 'user/queue.json': demoQueue, 'bot/meta.json': demoMeta };
       for (const [slug, text] of Object.entries(demoArticles)) seeds[`articles/${slug}.md`] = text;
       for (const [slug, notes] of Object.entries(demoNotes)) seeds[`user/notes/${slug}.json`] = notes;
@@ -644,7 +658,7 @@ export class ReadingStore extends EventTarget {
       if (!existingQueue) await this._queueEdit('user/queue.json', queue, { createOnly: true });
       this._initialized = true;
       if (this._queue.size) this._schedule();
-      if (!this._lastError) this._emit(this._queue.size ? 'queued' : this.demo ? 'local' : 'synced', this.demo ? 'Demo · changes stay on this device.' : this._queue.size ? 'Local edits are waiting to sync.' : 'Private library ready.');
+      if (!this._lastError) this._emit(this._queue.size ? 'queued' : this.demo ? 'local' : 'synced', this.local ? 'Your library on this device.' : this.demo ? 'Demo · changes stay on this device.' : this._queue.size ? 'Local edits are waiting to sync.' : 'Private library ready.');
       return { library: clone(library), state: clone(state), meta: clone(meta), queue: clone(queue) };
     })();
     try { return await this._initPromise; } catch (error) { this._initPromise = null; throw error; }
@@ -826,7 +840,7 @@ export class ReadingStore extends EventTarget {
     if (this.demo) {
       if (this._cache.has(path)) return clone(this._cache.get(path).content);
       if (fallback !== undefined) return clone(fallback);
-      throw new Error(`The fictional demo does not contain ${path}.`);
+      throw new Error(this.local ? `This library has no ${path}.` : `The fictional demo does not contain ${path}.`);
     }
     try { return await this._refresh(path, fallback, kind); }
     catch (error) {
@@ -1048,7 +1062,7 @@ export class ReadingStore extends EventTarget {
       await Promise.allSettled([...this._reads].filter(([path]) => writablePath(path)).map(([, read]) => read));
       await this._persistTail;
       if (this._disposed || !this._queue.size) return { pending: 0 };
-      this._emit('sync', this.demo ? 'Saving demo locally…' : 'Syncing with your private repository…');
+      this._emit('sync', this.local ? 'Saving on this device…' : this.demo ? 'Saving demo locally…' : 'Syncing with your private repository…');
       try {
         if (this.demo && !this._db) throw new Error('IndexedDB is unavailable. Demo edits remain in the recovery journal; enable browser storage for normal offline saving.');
         const sent = new Set();
@@ -1066,7 +1080,7 @@ export class ReadingStore extends EventTarget {
         if (this._queue.size) {
           this._emit('queued', 'Saved locally; the next sync follows shortly.');
           this._schedule();
-        } else this._emit(this.demo ? 'local' : 'synced', this.demo ? 'Saved on this device · demo.' : 'All changes synced to your private repository.');
+        } else this._emit(this.demo ? 'local' : 'synced', this.local ? 'Saved on this device.' : this.demo ? 'Saved on this device · demo.' : 'All changes synced to your private repository.');
       } catch (error) {
         this._error(error);
         if (error.retryAfter) this._schedule();
@@ -1141,7 +1155,7 @@ export class ReadingStore extends EventTarget {
     if (warnings.length) this._emit('error', 'Backup contains all cached user data, but some remote notes were unavailable. Keep an additional backup after reconnecting.');
     return {
       format: 'reading-terminal-user-data', version: 1, exported_at: new Date().toISOString(), complete: warnings.length === 0,
-      source: { owner: this.demo ? '' : this.settings.owner, repo: this.demo ? '' : this.settings.repo, branch: this.demo ? '' : this.settings.branch, demo: this.demo },
+      source: { owner: this.demo ? '' : this.settings.owner, repo: this.demo ? '' : this.settings.repo, branch: this.demo ? '' : this.settings.branch, demo: this.demo && !this.local, local: this.local },
       state: clone(this._cache.get('user/state.json')?.content || {}), queue: clone(this._cache.get('user/queue.json')?.content || null), notes, warnings,
     };
   }
@@ -1172,8 +1186,70 @@ export class ReadingStore extends EventTarget {
     }
     this._assertOpen();
     this.dispatchEvent(new CustomEvent('state-updated', { detail: { state: clone(this._cache.get('user/state.json').content) } }));
-    this._emit('queued', this.demo ? 'Backup merged into this device’s demo data.' : 'Backup merged locally and queued for private-repository sync.');
+    this._emit('queued', this.local ? 'Backup merged into this device’s library.' : this.demo ? 'Backup merged into this device’s demo data.' : 'Backup merged locally and queued for private-repository sync.');
     return { notes: incoming.length, state: clone(this._cache.get('user/state.json').content) };
+  }
+
+  /**
+   * Library on this device only: add or update articles from a library file, usually made by your AI.
+   * The file is {"library": [records]} where each record carries its text as body_markdown (or the text is in
+   * "articles": {slug: markdown}). Records are matched by id: a known id is updated and keeps its slug.
+   */
+  async importLibrary(bundle) {
+    this._assertOpen();
+    if (!this.local) throw new Error('Library files can only be added to a library on this device.');
+    if (dictionary(bundle) && bundle.format === 'reading-terminal-user-data') return { ...(await this.importData(bundle)), added: 0, updated: 0, library: clone(this._cache.get('library.json')?.content || []) };
+    if (!dictionary(bundle) || !Array.isArray(bundle.library)) throw new Error('Choose a Reading Terminal library file: a JSON file with a "library" list of articles.');
+    await this._ensureReady();
+    this._assertOpen();
+    const current = clone(this._cache.get('library.json')?.content || []);
+    const byId = new Map(current.map((record, index) => [String(record.id), index]));
+    const slugs = new Set(current.map(record => record.slug));
+    const articles = dictionary(bundle.articles) ? bundle.articles : {};
+    const summaries = dictionary(bundle.summaries) ? bundle.summaries : {};
+    const writes = [];
+    let added = 0, updated = 0;
+    const time = this._now();
+    for (const entry of bundle.library) {
+      if (!dictionary(entry)) throw new Error('The library list contains something that is not an article.');
+      const { body_markdown: inlineBody, ...fields } = entry;
+      const body = typeof inlineBody === 'string' ? inlineBody : articles[entry.slug];
+      const id = String(entry.id || entry.url || '').trim();
+      if (!id || !safeKey(id)) throw new Error(`Each article needs an id or url (missing for “${entry.title || 'an article'}”).`);
+      if (typeof body !== 'string' || !body.trim()) throw new Error(`“${entry.title || id}” has no text: add body_markdown.`);
+      const existing = byId.get(id);
+      const slug = existing !== undefined ? current[existing].slug : uniqueSlug(entry.slug || entry.title || id, slugs);
+      slugs.add(slug);
+      const record = { ...fields, id, slug, words: Number.isFinite(entry.words) ? entry.words : (body.match(/\S+/g) || []).length,
+        added_at: entry.added_at || (existing !== undefined ? current[existing].added_at : time) };
+      if (existing !== undefined) { current[existing] = { ...current[existing], ...record }; updated++; }
+      else { byId.set(id, current.length); current.push(record); added++; }
+      writes.push([`articles/${slug}.md`, body]);
+      const summary = summaries[entry.slug] ?? summaries[slug];
+      if (typeof summary === 'string' && summary.trim()) writes.push([`bot/summaries/${slug}.md`, summary]);
+    }
+    const library = normalizeLibrary(current);
+    this._putCache('library.json', library, null, JSON.stringify(library));
+    for (const [path, content] of writes) this._putCache(path, content, null);
+    for (const path of ['library.json', ...writes.map(([path]) => path)]) await this._persist(path);
+    this._assertOpen();
+    if (dictionary(bundle.backup)) await this.importData(bundle.backup);
+    for (const [path, content] of writes) if (path.startsWith('articles/')) this.dispatchEvent(new CustomEvent('article-updated', { detail: { slug: path.slice(9, -3), markdown: content } }));
+    return { added, updated, library: clone(library) };
+  }
+
+  /** Library on this device only: everything in one file, to keep as a backup or move to another device. */
+  async exportLibrary() {
+    this._assertOpen();
+    if (!this.local) throw new Error('Only a library on this device can be exported as a library file.');
+    const backup = await this.exportData();
+    const articles = {}, summaries = {};
+    for (const [path, record] of this._cache) {
+      if (path.startsWith('articles/') && path.endsWith('.md')) articles[path.slice(9, -3)] = record.content;
+      if (path.startsWith('bot/summaries/') && path.endsWith('.md')) summaries[path.slice(14, -3)] = record.content;
+    }
+    return { format: 'reading-terminal-library', version: 1, exported_at: new Date().toISOString(),
+      library: clone(this._cache.get('library.json')?.content || []), articles, summaries, backup };
   }
 
   _stop() {

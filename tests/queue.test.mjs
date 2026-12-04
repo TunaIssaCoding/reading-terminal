@@ -402,3 +402,42 @@ test('refreshNotes picks up notes from another device, and skips while GitHub as
   assert.equal(await store.refreshNotes('fictional-article'), false);
   assert.equal(fetches, 1);
 });
+
+// Library on this device (4 Dec): no account; filled from library files made by the reader's AI.
+test('a library on this device starts empty and adds, updates and exports articles from library files', async t => {
+  memoryStorage(t);
+  const { uniqueSlug } = await import('../js/store.js');
+  const store = new ReadingStore({ token: '', local: true });
+  t.after(() => store._stop());
+  assert.equal(store.local, true);
+  assert.equal(store.namespace, 'local:v1');
+  const initial = await store.init();
+  assert.deepEqual(initial.library, []);
+  const first = await store.importLibrary({ library: [
+    { id: 'https://example.substack.com/p/one', title: 'One Fictional Essay', url: 'https://example.substack.com/p/one', source: 'substack', source_label: 'Example', source_type: 'substack', tags: ['culture'], summary: 'A fictional essay.', body_markdown: '## Part one\n\nSome words here.' },
+    { id: 'x:1', title: 'One Fictional Essay', url: 'https://x.com/a/status/1', body_markdown: 'A post.' },
+  ] });
+  assert.deepEqual([first.added, first.updated], [2, 0]);
+  assert.deepEqual(first.library.map(r => r.slug), ['one-fictional-essay', 'one-fictional-essay-2']);
+  assert.equal(await store.getArticle('one-fictional-essay'), '## Part one\n\nSome words here.');
+  assert.equal(first.library[0].words, 6);
+  const second = await store.importLibrary({ library: [{ id: 'https://example.substack.com/p/one', title: 'One Fictional Essay (revised)', body_markdown: 'Revised.' }] });
+  assert.deepEqual([second.added, second.updated], [0, 1]);
+  assert.equal(second.library[0].slug, 'one-fictional-essay', 'an update keeps its slug');
+  assert.equal(await store.getArticle('one-fictional-essay'), 'Revised.');
+  await assert.rejects(store.importLibrary({ library: [{ id: 'z', title: 'No text' }] }), /no text/);
+  await assert.rejects(store.importLibrary({ articles: {} }), /library/);
+  const exported = await store.exportLibrary();
+  assert.equal(exported.format, 'reading-terminal-library');
+  assert.equal(exported.library.length, 2);
+  assert.equal(exported.articles['one-fictional-essay-2'], 'A post.');
+  assert.equal(uniqueSlug('Ça va? “Quotes” & more', new Set()), 'ca-va-quotes-more');
+});
+
+test('library files are refused outside a library on this device', async t => {
+  memoryStorage(t);
+  const store = new ReadingStore({ token: '' });
+  t.after(() => store._stop());
+  assert.equal(store.local, false);
+  await assert.rejects(store.importLibrary({ library: [] }), /library on this device/);
+});

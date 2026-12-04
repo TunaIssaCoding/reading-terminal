@@ -111,3 +111,14 @@ body.auth-blocked>.topbar,body.auth-blocked>.workspace,body.auth-blocked>#drawer
 .footnote-back{color:var(--accent);text-decoration:none}
 .footnote-flash{animation:footnote-flash 1.8s ease-out}
 @keyframes footnote-flash{from{background:#d6b65a40}to{background:transparent}}
+/* Library on this device: welcome, empty-library panel, adding library files. */
+.local-only{display:none}body.local-library .local-only{display:block}
+.add-file-button{margin-top:8px;padding:7px 10px;border:1px dashed var(--line);border-radius:5px;font-size:11px;color:var(--muted);text-align:center;cursor:pointer}
+.add-file-button:hover{color:var(--text);border-color:var(--accent)}
+.add-file-button input,.file-button input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.local-start{max-width:560px;margin:10px 0 40px;padding:24px 26px;border:1px dashed var(--line);border-radius:8px;font:15px/1.7 var(--sans);color:var(--muted)}
+.local-start h2{font:normal 24px/1.3 var(--serif);color:var(--text);margin:0 0 12px}
+.local-start p{margin:0 0 16px}.local-start a{color:var(--accent)}
+.file-button{display:inline-block;position:relative;padding:9px 16px;border-radius:5px;cursor:pointer;font-size:13px}
+body.file-drop .workspace{outline:2px dashed var(--accent);outline-offset:-10px}
+#welcome-screen .primary{width:100%;margin:6px 0 4px}#welcome-sync{margin-top:18px}

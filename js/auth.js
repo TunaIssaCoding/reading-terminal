@@ -22,6 +22,10 @@ function passwordRules(password, confirm) {
 }
 function clearInputs(...ids) { for (const id of ids) $(id).value = ''; }
 
+// Chosen on the welcome screen: this browser keeps a library on the device, with no account.
+const LOCAL_KEY = 'reading-terminal.mode';
+const localChosen = () => { try { return localStorage.getItem(LOCAL_KEY) === 'local'; } catch { return false; } };
+
 export class VaultAccess {
   constructor({ connect, disconnect, notify }) {
     this.connect = connect; this.disconnect = disconnect; this.notify = notify;
@@ -38,6 +42,7 @@ export class VaultAccess {
       $(input).addEventListener('input', () => { $(hint).textContent = `${strength($(input).value)} · Use 4 or 5 random words.`; });
     }
     document.querySelectorAll('[data-demo]').forEach(link => link.addEventListener('click', event => { event.preventDefault(); void this.demo(); }));
+    document.querySelectorAll('[data-local]').forEach(button => button.addEventListener('click', event => { event.preventDefault(); void this.localLibrary(); }));
     document.querySelectorAll('[data-auth-back]').forEach(link => link.addEventListener('click', event => {
       event.preventDefault();
       if (this.busy) return;
@@ -53,6 +58,7 @@ export class VaultAccess {
     window.addEventListener('hashchange', () => {
       if (location.hash === '#setup' || location.hash === '#replace') void this.openSetup(location.hash === '#replace');
       else if (location.hash === '#demo') void this.demo();
+      else if (location.hash === '#local') void this.localLibrary();
       else if (this.blocked) void this.start();
     });
     $('#settings-dialog').addEventListener('close', () => {
@@ -74,6 +80,7 @@ export class VaultAccess {
   }
   show(screen) {
     $('#lock-screen').hidden = screen !== 'lock'; $('#setup-screen').hidden = screen !== 'setup'; $('#replace-screen').hidden = screen !== 'replace';
+    $('#welcome-screen').hidden = screen !== 'welcome';
     if (screen === 'setup' || screen === 'replace') {
       const replacing = screen === 'replace';
       $(replacing ? '#replace-form-host' : '#setup-form-host').append($('#vault-form-content'));
@@ -107,6 +114,8 @@ export class VaultAccess {
     if (this.busy) return;
     this.cancelPendingRemovals();
     if (location.hash === '#demo' || location.hash.startsWith('#demo&article=')) return this.demo();
+    if (location.hash === '#local' || location.hash.startsWith('#local&article=')
+      || (localChosen() && !/^#(?:setup|replace)$/.test(location.hash))) return this.localLibrary();
     const generation = ++this.generation;
     $('#unlock-error').textContent = 'Loading vault…';
     const restored = this.session || await loadRemembered();
@@ -132,7 +141,7 @@ export class VaultAccess {
       if (location.hash === '#setup' || location.hash === '#replace') this.show(location.hash.slice(1));
       else if (vault) await this.showLock();
       else if (getSettings().token) { this.show(null); await this.connect(getSettings()); }
-      else this.show('setup');
+      else this.show('welcome');
     } catch (error) { if (generation === this.generation) await this.showLock(this.message(error)); }
   }
   async persistRemembered() {
@@ -197,6 +206,7 @@ export class VaultAccess {
       await publishVault(payload, created.vault, replacing);
       await this.accept(created, $('#setup-remember').checked);
       clearInputs('#setup-token');
+      try { localStorage.removeItem(LOCAL_KEY); } catch { /* Nothing to forget. */ }
       this.notify(SAVED);
     } catch (error) { $('#setup-error').textContent = this.message(error); if (created && created !== this.session) created.dek.fill(0); }
     finally { clearInputs('#setup-password', '#setup-confirm', '#replace-confirm'); this.setBusy(false, area, label); }
@@ -218,6 +228,18 @@ export class VaultAccess {
     this.show(null);
     if (!location.hash.startsWith('#demo&article=')) history.replaceState(null, '', '#demo');
     await this.connect({ ...getSettings(), token: '' });
+  }
+  async localLibrary() {
+    if (this.busy) return;
+    ++this.generation; this.cancelPendingRemovals();
+    const transition = this.session ? this.lock() : null, generation = this.generation;
+    await transition;
+    if (generation !== this.generation) return;
+    try { localStorage.setItem(LOCAL_KEY, 'local'); } catch { /* Remembered for this visit only. */ }
+    navigator.storage?.persist?.().catch(() => {}); // Ask the browser not to clear this library under storage pressure.
+    this.show(null);
+    if (!location.hash.startsWith('#local&article=')) history.replaceState(null, '', '#local');
+    await this.connect({ ...getSettings(), token: '', local: true });
   }
   async lock(message = '', nextVault = this.vault, force = false) {
     if (this.busy && !force) return;
