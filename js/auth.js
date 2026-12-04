@@ -22,8 +22,9 @@ function passwordRules(password, confirm) {
 }
 function clearInputs(...ids) { for (const id of ids) $(id).value = ''; }
 
-// Chosen on the welcome screen: this browser keeps a library on the device, with no account.
-const LOCAL_KEY = 'reading-terminal.mode';
+// Chosen on the welcome screen: this browser keeps a library on the device, with no account. Scoped to this
+// copy's path, so another copy of the app on the same site (e.g. a private one) isn't switched by it.
+const LOCAL_KEY = `reading-terminal.mode:${location.pathname.replace(/index\.html$/, '')}`;
 const localChosen = () => { try { return localStorage.getItem(LOCAL_KEY) === 'local'; } catch { return false; } };
 
 export class VaultAccess {
