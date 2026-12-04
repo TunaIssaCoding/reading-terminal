@@ -95,6 +95,22 @@ export class Reader {
     window.addEventListener('resize', reposition);
     window.visualViewport?.addEventListener('resize', reposition);
     window.visualViewport?.addEventListener('scroll', reposition);
+    // Footnotes: a number jumps to its note; the note's number (or the note itself) jumps back.
+    this.root.addEventListener('click', e => {
+      const target = elementTarget(e.target);
+      const jump = target?.closest('[data-footnote], [data-footnote-ref]');
+      const note = !jump && window.getSelection()?.isCollapsed !== false && !target?.closest('a, mark, .note-block')
+        ? target?.closest('li[data-fn-def]') : null;
+      if (!jump && !note) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const id = jump ? jump.dataset.footnote ?? jump.dataset.footnoteRef : note.dataset.fnDef;
+      const toNote = jump?.dataset.footnote !== undefined;
+      const destination = this.root.querySelector(toNote ? `[data-fn-def="${CSS.escape(id)}"]` : `[data-footnote="${CSS.escape(id)}"]`);
+      if (!destination) return;
+      destination.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const flash = destination.closest('.footnote-ref') || destination;
+      flash.classList.remove('footnote-flash'); void flash.offsetWidth; flash.classList.add('footnote-flash');
+    });
     this.root.addEventListener('click', e => {
       const mark = elementTarget(e.target)?.closest('[data-highlight]');
       if (mark && window.getSelection()?.isCollapsed !== false) {
@@ -202,6 +218,12 @@ export class Reader {
     }
     this.renderNotes(focused);
     this.renderWarnings();
+    // Hovering a footnote number shows the note.
+    for (const reference of this.root.querySelectorAll('a[data-footnote]')) {
+      const note = this.root.querySelector(`[data-fn-def="${CSS.escape(reference.dataset.footnote)}"]`);
+      const text = note ? [...note.childNodes].filter(node => !node.classList?.contains('footnote-number')).map(node => node.textContent).join(' ') : '';
+      if (text.trim()) reference.title = text.replace(/\s+/g, ' ').trim().slice(0, 400);
+    }
     for (const img of this.root.querySelectorAll('img[data-asset-path]')) {
       const path = img.dataset.assetPath;
       img.removeAttribute('src');

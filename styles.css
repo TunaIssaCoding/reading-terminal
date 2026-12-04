@@ -99,3 +99,15 @@ body.auth-blocked>.topbar,body.auth-blocked>.workspace,body.auth-blocked>#drawer
 @media(max-width:860px){.topbar .collection-tabs{display:none}#library-toggle{display:inline-block}
   .drawer-collections{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
   .drawer-collections button{border:1px solid var(--line);padding:6px 10px;font-size:12px}}
+/* Footnotes: small raised numbers that jump to the note; notes sit smaller at the end. */
+.footnote-ref{font-size:.66em;line-height:0;vertical-align:super;margin:0 .06em}
+.footnote-ref a{color:var(--accent);text-decoration:none;font-family:var(--mono)}
+.footnote-ref a:hover{text-decoration:underline}
+.article-body .footnotes{margin-top:36px;padding-top:18px;border-top:1px solid var(--line);font-size:14px;line-height:1.7;color:var(--muted)}
+.article-body ol.footnotes{padding-left:28px}.article-body ol.footnotes li{margin-bottom:12px}
+.article-body ol.footnotes li::marker{font-family:var(--mono);font-size:12px;color:var(--accent)}
+.article-body .footnote{display:grid;grid-template-columns:2em minmax(0,1fr);column-gap:4px;margin-bottom:12px}
+.article-body .footnote>*{grid-column:2;margin-bottom:8px}.article-body .footnote>.footnote-number{grid-column:1;grid-row:1 / span 20;font-family:var(--mono);font-size:12px}
+.footnote-back{color:var(--accent);text-decoration:none}
+.footnote-flash{animation:footnote-flash 1.8s ease-out}
+@keyframes footnote-flash{from{background:#d6b65a40}to{background:transparent}}

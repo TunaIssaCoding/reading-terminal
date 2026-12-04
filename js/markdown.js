@@ -23,10 +23,23 @@ function articleTarget(value) {
   return target && !/[\u0000-\u0020\u007f<>"'\\]/.test(target) ? target : null;
 }
 
+function footnoteRef(id, label = escapeHTML(id), href = `#fn-${encodeURIComponent(id)}`) {
+  return `<sup class="footnote-ref"><a href="${escapeHTML(href)}" data-footnote="${escapeHTML(id)}">${label}</a></sup>`;
+}
+
 function anchor(label, destination, title = '') {
   const target = articleTarget(destination);
   const titleAttribute = title ? ` title="${escapeHTML(title)}"` : '';
   if (target !== null) return `<a href="#article=${encodeURIComponent(target)}" data-article="${escapeHTML(target)}"${titleAttribute}>${label}</a>`;
+  const hash = String(destination).trim();
+  if (hash.startsWith('#')) {
+    // Substack-style footnotes: [1](#footnote-1) in the text, [1](#footnote-anchor-1) before the note.
+    const reference = hash.match(/^#(?:footnote|fn)[-:]?(\d+)$/i);
+    if (reference) return footnoteRef(reference[1], label, hash);
+    const back = hash.match(/^#(?:footnote-anchor|fnref)[-:]?(\d+)$/i);
+    if (back) return `<a href="${escapeHTML(hash)}" class="footnote-back" data-footnote-ref="${back[1]}">${label}</a>`;
+    return label; // Any other in-page link would replace the app's #article= address.
+  }
   const url = safeURL(destination);
   if (url === null) return label;
   const external = /^https?:\/\//i.test(url) ? ' target="_blank" rel="noopener noreferrer"' : '';
@@ -88,6 +101,10 @@ function inline(text, depth = 0, allowLinks = true) {
         continue;
       }
     }
+    if (allowLinks && text.startsWith('[^', index)) {
+      const note = text.slice(index).match(/^\[\^([A-Za-z0-9_-]{1,24})\](?![(:])/);
+      if (note) { output.push(footnoteRef(note[1])); index += note[0].length; continue; }
+    }
     const image = text.startsWith('![', index);
     if (image || (allowLinks && character === '[')) {
       const link = readLink(text, index, image);
@@ -136,9 +153,12 @@ const LIST = /^( *)([-+*]|\d+[.)])\s+(.*)$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING = /^ {0,3}(#{1,6})\s+(.*)$/;
 const RULE = /^ {0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/;
+const FOOTNOTE = /^ {0,3}\[\^([A-Za-z0-9_-]{1,24})\]:[ \t]?(.*)$/;
+const LEGACY_NOTE = /^ {0,3}\[(\d+)\]\(#(?:footnote-anchor|fnref)[-:]?\d+\)\s*$/i;
 
 function beginsBlock(line) {
-  return FENCE.test(line) || HEADING.test(line) || RULE.test(line) || /^ {0,3}>/.test(line) || LIST.test(line);
+  return FENCE.test(line) || HEADING.test(line) || RULE.test(line) || /^ {0,3}>/.test(line) || LIST.test(line)
+    || FOOTNOTE.test(line) || LEGACY_NOTE.test(line);
 }
 
 function blocks(lines) {
@@ -167,6 +187,39 @@ function blocks(lines) {
       continue;
     }
     if (RULE.test(line)) { output.push('<hr>'); index++; continue; }
+    if (FOOTNOTE.test(line)) {
+      // [^1]: note text. Numbers come from the list, so the visible text stays exactly the note.
+      const items = [];
+      while (index < lines.length) {
+        const note = lines[index].match(FOOTNOTE);
+        if (!note) break;
+        const content = [note[2]];
+        index++;
+        while (index < lines.length && lines[index].trim() && !beginsBlock(lines[index])) content.push(lines[index++]);
+        const value = /^\d+$/.test(note[1]) ? ` value="${note[1]}"` : '';
+        items.push(`<li data-fn-def="${escapeHTML(note[1])}"${value} title="Click to go back to the text">${inline(content.join('\n'))}</li>`);
+        let next = index;
+        while (next < lines.length && !lines[next].trim()) next++;
+        if (next < lines.length && FOOTNOTE.test(lines[next])) index = next;
+        else break;
+      }
+      output.push(`<ol class="footnotes">${items.join('')}</ol>`);
+      continue;
+    }
+    if (LEGACY_NOTE.test(line)) {
+      // Substack-style notes: a [1](#footnote-anchor-1) line, then the note, up to the next one.
+      const notes = [];
+      while (index < lines.length && LEGACY_NOTE.test(lines[index])) {
+        const id = lines[index].match(LEGACY_NOTE)[1];
+        const marker = inline(lines[index].trim());
+        index++;
+        const content = [];
+        while (index < lines.length && !LEGACY_NOTE.test(lines[index])) content.push(lines[index++]);
+        notes.push(`<div class="footnote" data-fn-def="${id}"><p class="footnote-number">${marker}</p>${blocks(content)}</div>`);
+      }
+      output.push(`<div class="footnotes">${notes.join('')}</div>`);
+      continue;
+    }
     if (index + 1 < lines.length && /^ {0,3}(?:=+|-+)\s*$/.test(lines[index + 1])) {
       const level = lines[index + 1].trim()[0] === '=' ? 1 : 2;
       output.push(`<h${level}>${inline(line)}</h${level}>`);
