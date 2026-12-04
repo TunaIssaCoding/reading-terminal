@@ -112,9 +112,9 @@ function items() {
 // Library, Papers, Books & textbooks: the list, search, filters and Feeling lucky all work inside one collection.
 const COLLECTION_KEY = 'reading-collection';
 const EMPTY_COLLECTION = {
-  library: 'Nothing here yet. Your bot adds what you bookmark.',
-  papers: 'No papers yet. When your bot adds one, it appears here.',
-  books: 'No books or textbooks yet. When your bot adds one, it appears here.',
+  library: () => store?.local ? 'Nothing here yet. Add a library file to begin.' : 'Nothing here yet. Your bot adds what you bookmark.',
+  papers: () => `No papers yet. ${store?.local ? 'Library files can add them' : 'When your bot adds one, it appears here'}.`,
+  books: () => `No books or textbooks yet. ${store?.local ? 'Library files can add them' : 'When your bot adds one, it appears here'}.`,
 };
 let collection = (() => {
   try { const saved = localStorage.getItem(COLLECTION_KEY); return Object.hasOwn(COLLECTIONS, saved || '') ? saved : 'library'; }
@@ -142,7 +142,7 @@ function renderLibrary() {
   $('#lucky-button').disabled = !projected.some(item => item.progress === 'new');
   library.render(projected, { activeId: active?.id, query, tag, starredOnly, progress: progressFilter,
     withNotes, shortOnly, source: sourceFilter, bodies: new Map([...searchIndex, ...bodies]),
-    ...(projected.length ? {} : { empty: EMPTY_COLLECTION[collection] }) });
+    ...(projected.length ? {} : { empty: EMPTY_COLLECTION[collection]() }) });
   $('#library-heading').textContent = collection === 'library' ? 'YOUR LIBRARY' : COLLECTIONS[collection].toUpperCase();
   $('#library-total').textContent = `${projected.length} ${projected.length === 1 ? 'item' : 'items'}`;
   $('#tag-filter').hidden = !tag; $('#tag-filter').textContent = `${tag} ×`;
