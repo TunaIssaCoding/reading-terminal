@@ -1,4 +1,4 @@
-import { libraryFields } from './model.js';
+import { libraryFields, displaySourceLabel } from './model.js';
 
 const PROGRESS = ['new', 'reading', 'finished', 'let_go'];
 const LABELS = { new: 'New', reading: 'Reading', finished: 'Finished', let_go: 'Let go', 'with-notes': 'With notes' };
@@ -96,7 +96,7 @@ export class Library {
       if (progress && current !== progress) continue;
       if (withNotes && !noteCount(item)) continue;
       if (shortOnly && item.read_minutes > 10) continue;
-      if (source && item.source_label !== source) continue;
+      if (source && displaySourceLabel(item.source_label, item) !== source) continue;
       if (tag && !(item.tags || []).includes(tag)) continue;
       if (term) {
         const body = lookup(bodies, item.slug) ?? lookup(bodies, item.id) ?? '';

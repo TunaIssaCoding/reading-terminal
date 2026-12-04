@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectiveState, migrateState, libraryFields, splitArrivals, pickUnread } from '../js/model.js';
+import { effectiveState, migrateState, libraryFields, splitArrivals, pickUnread, displaySourceLabel, articleKicker, isPaper } from '../js/model.js';
 import { mergeState, mergeMigratingState, mergeNotes } from '../js/store.js';
 
 const time = '2026-06-15T12:00:00.000Z';
@@ -266,3 +266,63 @@ test('collections: a collection field wins, papers and books come from source_ty
   assert.equal(collectionOf({ source_type: 'paper', collection: 'nonsense' }), 'papers');
   assert.equal(collectionOf({}), 'library');
 });
+
+test('displaySourceLabel shortens author lists of more than two names and leaves shorter lists alone', () => {
+  const paper = { source_type: 'paper' };
+  const butterfly = 'Wanli Yang, Fei Sun, Xinyu Ma, Xun Liu, Dawei Yin, and Xueqi Cheng';
+  const spectral = 'Chi Zhang, Mengqi Zhang, Xiaotian Ye, Runxi Cheng, Zisheng Zhou, Ying Zhou, Pengjie Ren, and Zhumin Chen';
+  const three = 'Akshat Gupta, Anurag Rao, and Gopala Anumanchipalli';
+  assert.equal(displaySourceLabel(butterfly, paper), 'Yang et al.');
+  assert.equal(displaySourceLabel(spectral, paper), 'Zhang et al.');
+  assert.equal(displaySourceLabel(three, paper), 'Gupta et al.');
+  assert.equal(displaySourceLabel('Alice Smith and Bob Jones', paper), 'Alice Smith and Bob Jones');
+  assert.equal(displaySourceLabel('Alice Smith, Bob Jones', paper), 'Alice Smith, Bob Jones');
+  assert.equal(displaySourceLabel('Wanli Yang', paper), 'Wanli Yang');
+  assert.equal(displaySourceLabel('Paper', paper), 'Paper');
+  assert.equal(displaySourceLabel('Ludwig van Beethoven, Ada Lovelace, and Alan Turing', paper), 'van Beethoven et al.');
+});
+
+test('displaySourceLabel does not shorten non-paper source labels even when they look like names', () => {
+  const venue = 'Bellweather Review';
+  assert.equal(displaySourceLabel(venue, { source_type: 'essay' }), venue);
+  const ambiguous = 'Maria de la Cruz, John Smith, and Jane Doe';
+  assert.equal(displaySourceLabel(ambiguous, { source_type: 'essay' }), ambiguous);
+  assert.equal(displaySourceLabel(ambiguous, { collection: 'papers' }), 'de la Cruz et al.');
+  assert.equal(displaySourceLabel(ambiguous, { source_type: 'Paper' }), 'de la Cruz et al.');
+  assert.equal(isPaper({ source_type: 'paper' }), true);
+  assert.equal(isPaper({ collection: 'papers' }), true);
+  assert.equal(isPaper({ source_type: 'essay' }), false);
+});
+
+test('articleKicker keeps paper author names in normal case and uppercases other sources', () => {
+  const butterfly = 'Wanli Yang, Fei Sun, Xinyu Ma, Xun Liu, Dawei Yin, and Xueqi Cheng';
+  assert.equal(
+    articleKicker({ source_label: butterfly, source_type: 'paper', read_minutes: 18 }),
+    'Yang et al. / 18 MIN READ',
+  );
+  assert.equal(
+    articleKicker({ source_label: 'Alice Smith and Bob Jones', collection: 'papers', read_minutes: 7 }),
+    'Alice Smith and Bob Jones / 7 MIN READ',
+  );
+  assert.equal(
+    articleKicker({ source_label: 'Bellweather Review', source_type: 'essay', read_minutes: 12 }),
+    'BELLWEATHER REVIEW / 12 MIN READ',
+  );
+  assert.equal(
+    articleKicker({ source_type: 'field notes', read_minutes: 4 }),
+    'FIELD NOTES / 4 MIN READ',
+  );
+});
+
+test('source filter options dedupe by the shortened display label and still match each full list', () => {
+  const paper = { source_type: 'paper' };
+  const a = 'Wanli Yang, Fei Sun, Xinyu Ma, Xun Liu, Dawei Yin, and Xueqi Cheng';
+  const aVariant = 'Wanli Yang, Other Person, and Third Author';
+  const b = 'Chi Zhang, Mengqi Zhang, Xiaotian Ye, Runxi Cheng, Zisheng Zhou, Ying Zhou, Pengjie Ren, and Zhumin Chen';
+  const labels = [...new Set([a, aVariant, b].map(label => displaySourceLabel(label, paper)))].sort();
+  assert.deepEqual(labels, ['Yang et al.', 'Zhang et al.']);
+  assert.equal(displaySourceLabel(a, paper), 'Yang et al.');
+  assert.equal(displaySourceLabel(aVariant, paper), 'Yang et al.');
+  assert.ok(displaySourceLabel(b, paper) !== 'Yang et al.');
+});
+

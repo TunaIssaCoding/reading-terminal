@@ -24,6 +24,54 @@ export function libraryFields(record) {
   return fields;
 }
 
+const NAME_TOKEN = /^[A-Za-z][A-Za-z.'’\-]*$/;
+const SURNAME_PARTICLE = /^(van|von|der|den|de|da|del|della|di|ter|ten|le|la|du|des|st|st\.)$/i;
+
+function looksLikePersonName(part) {
+  const words = String(part || '').trim().split(/\s+/);
+  if (words.length < 2 || words.length > 6) return false;
+  return words.every(word => NAME_TOKEN.test(word));
+}
+
+/** Split a source_label into author names when the whole string looks like a list of people. */
+function parseAuthorList(label) {
+  const value = String(label || '').trim();
+  if (!value) return null;
+  const parts = value.split(/\s*,\s*and\s+|\s*,\s*&\s+|\s*,\s+|\s+and\s+|\s+&\s+/i)
+    .map(part => part.trim()).filter(Boolean);
+  if (!parts.length || !parts.every(looksLikePersonName)) return null;
+  return parts;
+}
+
+function surnameOf(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  let start = words.length - 1;
+  while (start > 0 && SURNAME_PARTICLE.test(words[start - 1])) start -= 1;
+  return words.slice(start).join(' ');
+}
+
+/** Papers are identified by source_type or collection, independently of collectionOf(). */
+export function isPaper(record = {}) {
+  return String(record.source_type || '').toLowerCase() === 'paper'
+    || String(record.collection || '').toLowerCase() === 'papers';
+}
+
+/** Display-only: shorten a long author-list source_label to 'Surname et al.' */
+export function displaySourceLabel(label, record) {
+  const value = String(label || '');
+  if (record && !isPaper(record)) return value;
+  const authors = parseAuthorList(value);
+  if (authors && authors.length > 2) return `${surnameOf(authors[0])} et al.`;
+  return value;
+}
+
+/** Article kicker text. Papers keep author names in normal case; other sources stay uppercase. */
+export function articleKicker(item = {}) {
+  const source = displaySourceLabel(item.source_label || item.source_type || 'ESSAY', item);
+  const line = `${source} / ${item.read_minutes} MIN READ`;
+  return isPaper(item) ? line : line.toUpperCase();
+}
+
 /** Read sparse state without materializing untouched library records. */
 export function effectiveState(record = {}, entry = {}, time = EPOCH) {
   const legacy = { ...record, ...entry };

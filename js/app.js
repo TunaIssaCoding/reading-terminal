@@ -5,7 +5,7 @@ import { Reader } from './reader.js';
 import { VaultAccess } from './auth.js';
 import { BotBox } from './bot.js';
 import { createAutoFinish } from './progress.js';
-import { COLLECTIONS, collectionOf, effectiveState, libraryFields, pickUnread } from './model.js';
+import { COLLECTIONS, collectionOf, effectiveState, libraryFields, pickUnread, displaySourceLabel, articleKicker } from './model.js';
 import { connectionDecision, undoConnection } from './connections.js';
 import { ImageViewer } from './lightbox.js';
 
@@ -122,7 +122,7 @@ let collection = (() => {
 })();
 function collectionItems(all = items()) { return all.filter(item => collectionOf(item) === collection); }
 function fillSources() {
-  const labels = [...new Set(collectionItems().map(item => item.source_label).filter(Boolean))].sort();
+  const labels = [...new Set(collectionItems().map(item => displaySourceLabel(item.source_label, item)).filter(Boolean))].sort();
   $('#source-filter').replaceChildren(new Option('All sources', ''), ...labels.map(label => new Option(label, label)));
   if (!labels.includes(sourceFilter)) sourceFilter = '';
   $('#source-filter').value = sourceFilter;
@@ -251,7 +251,7 @@ function externalLink(label, href) {
 }
 function renderHeader(item) {
   const root = $('#article-header'); root.replaceChildren();
-  root.append(text('p', `${item.source_label || item.source_type || 'ESSAY'} / ${item.read_minutes} MIN READ`.toUpperCase(), 'article-kicker'));
+  root.append(text('p', articleKicker(item), 'article-kicker'));
   root.append(text('h1', item.title, item.title_is_generated ? 'title-generated' : ''));
   const byline = text('div', '', 'article-byline');
   byline.append(text('span', [item.author, item.handle].filter(Boolean).join(' ')));
