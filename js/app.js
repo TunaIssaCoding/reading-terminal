@@ -1,3 +1,4 @@
+import { fit } from './editor.js';
 import { ReadingStore, getSettings, saveSettings } from './store.js';
 import { Library, noteCount, tagLabel } from './library.js';
 import { NotesPane } from './notes.js';
@@ -61,8 +62,6 @@ const pane = new NotesPane({ root: $('#notes-content'), onChange: value => {
 }, onOpen: openArticle, getItem: slug => libraryItems.find(item => item.slug === slug),
 onRemoveLink: slug => changeConnection('unkeep', slug), onJump: id => {
   closeDrawers(); reader.edit(id);
-  const editor = document.activeElement;
-  if (editor?.matches('.note-editor') && editor.dataset.id === id) editor.scrollIntoView({ block: 'center' });
 }, notify });
 const reader = new Reader({ root: $('#article-body'), warnings: $('#anchor-warnings'), onChange: highlights => {
   if (!active) return;
@@ -132,7 +131,7 @@ function setCollection(next, render = true) {
   try { localStorage.setItem(COLLECTION_KEY, next); } catch { /* Remembering the tab is a convenience. */ }
   for (const button of document.querySelectorAll('[data-collection]')) {
     button.setAttribute('aria-pressed', String(button.dataset.collection === next));
-    button.title = button.dataset.collection === next ? 'Click again to hide or show the list' : `Show ${COLLECTIONS[button.dataset.collection]}`;
+    button.title = `Show ${COLLECTIONS[button.dataset.collection]}`;
   }
   fillSources();
   if (render) renderLibrary();
@@ -241,7 +240,7 @@ function deleteHighlight(highlight) {
     renderLibrary();
   } });
 }
-function filterTag(value) { tag = tag === value ? '' : value; renderLibrary(); if (mobile()) showDrawer('library'); }
+function filterTag(value) { tag = tag === value ? '' : value; renderLibrary(); showDrawer('library'); }
 function externalLink(label, href) {
   try {
     const url = new URL(href);
@@ -432,7 +431,7 @@ async function connect(settings = getSettings()) {
       $('#article-header').replaceChildren(text('h1', libraryItems.length ? 'Choose something to read.' : store.local ? 'Your library is empty.' : 'A quiet place to read.'));
       showLocalStart(Boolean(store.local) && !libraryItems.length);
       reader.setArticle(''); pane.setArticle(null); botBox.render('', {}); updateReaderButtons();
-      if (mobile()) showDrawer('library');
+      showDrawer('library');
     }
     const noteSlugs = await currentStore.getNoteSlugs();
     let index = 0;
@@ -559,7 +558,7 @@ $('#more-toggle').addEventListener('click', () => {
   const opening = $('#more-menu').hidden;
   closeMore();
   if (opening) {
-    reader.closeActions(); $('#more-menu').hidden = false;
+    closeDrawers(); reader.closeActions(); $('#more-menu').hidden = false;
     $('#more-toggle').setAttribute('aria-expanded', 'true'); $('#view-toggle').focus();
   }
 });
@@ -574,54 +573,105 @@ document.addEventListener('pointerdown', event => {
     if (!menu.contains(event.target)) menu.open = false;
   });
 });
-function arrangeTopbar() {
-  const destination = mobile() ? $('#mobile-extras') : $('.topbar');
-  for (const id of ['mode-badge', 'sync-status', 'lock-button']) {
-    if (mobile()) destination.append($('#' + id));
-    else destination.insertBefore($('#' + id), id === 'mode-badge' ? $('.topbar .collection-tabs') : $('.topbar-more'));
-  }
-}
 for (const button of document.querySelectorAll('[data-collection]')) {
   button.addEventListener('click', () => {
-    const next = button.dataset.collection;
-    // On a desktop the current tab works like the old Library button: it hides or shows the list.
-    if (!mobile() && next === collection) { document.body.classList.toggle('sidebar-collapsed'); closeDrawers(); return; }
-    setCollection(next);
-    if (!mobile()) { document.body.classList.remove('sidebar-collapsed'); closeDrawers(); }
+    setCollection(button.dataset.collection);
+    $('#library-scroll').scrollTop = 0;
   });
 }
 setCollection(collection, false);
+
+// The list overlays the current reading position, including on wide screens.
+// Keep the top bar available to switch drawers without focusing a text field.
+let returnToNotes = false;
+function setDrawer(which) {
+  const browsing = which === 'library', writing = which === 'notes';
+  document.body.classList.toggle('library-open', browsing);
+  document.body.classList.toggle('notes-open', writing);
+  $('#drawer-backdrop').hidden = !which;
+  $('#library-toggle').setAttribute('aria-expanded', String(browsing));
+  $('#library-toggle').setAttribute('aria-label', browsing ? 'Close library' : 'Browse library');
+  $('#notes-toggle').setAttribute('aria-expanded', String(writing));
+  $('#sidebar').inert = !browsing;
+  $('#notes-pane').inert = browsing || (mobile() && !writing);
+  $('#notes-resizer').inert = browsing;
+  $('#reader-pane').inert = Boolean(which);
+}
 function showDrawer(which) {
-  if (!mobile()) return;
-  document.body.classList.toggle('library-open', which === 'library');
-  document.body.classList.toggle('notes-open', which === 'notes');
-  $('#drawer-backdrop').hidden = false;
-  $('#library-toggle').setAttribute('aria-expanded', String(which === 'library'));
-  $('#notes-toggle').setAttribute('aria-expanded', String(which === 'notes'));
-  $('#sidebar').inert = which !== 'library';
-  $('#notes-pane').inert = which !== 'notes';
-  $('#reader-pane').inert = true;
-  if (which === 'library') $('#search').focus();
-  else pane.focus();
+  closeMore();
+  if (which === 'notes' && !mobile()) { closeDrawers(); return; }
+  if (which === 'library' && document.body.classList.contains('library-open')) return;
+  returnToNotes = which === 'library' && document.body.classList.contains('notes-open');
+  setDrawer(which);
+  $(which === 'library' ? '.drawer-collections [aria-pressed="true"]' : '#notes-close').focus({ preventScroll: true });
 }
 function closeDrawers() {
-  const restoreFocus = mobile() && document.activeElement?.closest('#sidebar, #notes-pane, #drawer-backdrop');
-  document.body.classList.remove('library-open', 'notes-open'); $('#drawer-backdrop').hidden = true;
-  $('#notes-toggle').setAttribute('aria-expanded', 'false');
-  $('#library-toggle').setAttribute('aria-expanded', String(!mobile() && !document.body.classList.contains('sidebar-collapsed')));
-  $('#sidebar').inert = mobile() || document.body.classList.contains('sidebar-collapsed');
-  $('#notes-pane').inert = mobile();
-  $('#reader-pane').inert = false;
+  const restoreFocus = document.activeElement?.closest('#sidebar, #notes-pane, #drawer-backdrop');
+  returnToNotes = false;
+  setDrawer(null);
   if (restoreFocus) $('#reader-pane').focus({ preventScroll: true });
 }
-$('#library-toggle').addEventListener('click', () => {
-  if (mobile()) { if (document.body.classList.contains('library-open')) closeDrawers(); else showDrawer('library'); }
-  else { document.body.classList.toggle('sidebar-collapsed'); closeDrawers(); }
+function dismissDrawer() {
+  if (returnToNotes) { showDrawer('notes'); return; }
+  const trigger = document.body.classList.contains('library-open') ? '#library-toggle' : '#notes-toggle';
+  closeDrawers();
+  $(trigger).focus({ preventScroll: true });
+}
+for (const which of ['library', 'notes']) {
+  $('#' + which + '-toggle').addEventListener('click', () => {
+    if (document.body.classList.contains(which + '-open')) dismissDrawer();
+    else showDrawer(which);
+  });
+}
+$('#notes-close').addEventListener('click', dismissDrawer);
+$('#drawer-backdrop').addEventListener('click', dismissDrawer);
+drawerMedia.addEventListener('change', () => { closeDrawers(); closeMore(); });
+
+// Ignore vertical list scrolling, multi-touch and swipes inside editable fields.
+let swipeStart;
+$('#sidebar').addEventListener('touchstart', event => {
+  swipeStart = event.touches.length === 1 && !event.target.closest('input, select, textarea')
+    ? event.touches[0] : null;
+}, { passive: true });
+$('#sidebar').addEventListener('touchend', event => {
+  const start = swipeStart;
+  swipeStart = null;
+  if (!start || !document.body.classList.contains('library-open')) return;
+  const end = event.changedTouches[0], dx = start.clientX - end.clientX;
+  if (dx > 55 && dx > 1.5 * Math.abs(end.clientY - start.clientY)) dismissDrawer();
+}, { passive: true });
+$('#sidebar').addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented &&
+      !event.target.closest('.item-progress-menu[open]')) {
+    event.preventDefault();
+    dismissDrawer();
+  }
 });
-$('#notes-toggle').addEventListener('click', () => { if (document.body.classList.contains('notes-open')) closeDrawers(); else showDrawer('notes'); });
-$('#notes-close').addEventListener('click', closeDrawers); $('#drawer-backdrop').addEventListener('click', closeDrawers);
-drawerMedia.addEventListener('change', () => { closeDrawers(); closeMore(); arrangeTopbar(); });
-arrangeTopbar();
+// Keep the same passage in sight as text wraps onto a different number of lines.
+function setReadingSize(size, preserve = false) {
+  const paneEl = $('#reader-pane');
+  const top = paneEl.getBoundingClientRect().top;
+  const anchor = preserve && paneEl.scrollTop > 0
+    ? [...reader.root.querySelectorAll('.source-paragraph')].find(el => el.getBoundingClientRect().bottom > top)
+    : null;
+  const before = anchor?.getBoundingClientRect().top;
+  const buttons = [...document.querySelectorAll('.reading-sizes button')];
+  if (!buttons.some(button => button.dataset.size === size)) size = 'normal';
+  document.documentElement.dataset.readingSize = size;
+  for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.size === size));
+  pane.autogrow();
+  const editor = reader.root.querySelector('.note-editor');
+  if (editor) fit(editor);
+  if (anchor) paneEl.scrollTop += anchor.getBoundingClientRect().top - before;
+}
+setReadingSize(localStorage.getItem('reading-size'));
+$('.reading-sizes').addEventListener('click', event => {
+  const button = event.target.closest('button[data-size]');
+  if (!button) return;
+  setReadingSize(button.dataset.size, true);
+  localStorage.setItem('reading-size', button.dataset.size);
+});
+
 let theme = localStorage.getItem('reading-theme') || 'dark';
 function setTheme() {
   document.documentElement.dataset.theme = theme;
@@ -630,7 +680,7 @@ function setTheme() {
 }
 setTheme();
 $('#theme-toggle').addEventListener('click', () => { theme = theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('reading-theme', theme); setTheme(); });
-// By default the reader and the notes share the space beside the library equally (CSS --notes-width).
+// The notes pane defaults to 40% of the desktop workspace.
 // A width you choose by dragging is kept on this device.
 const WIDTH_KEY = 'reading-notes-width-v2';
 let width = Number(localStorage.getItem(WIDTH_KEY)) || 0;
@@ -738,7 +788,7 @@ async function addLibraryFile(file) {
     if (!active && libraryItems.length) $('#article-header').replaceChildren(text('h1', 'Choose something to read.'));
     const parts = [result.added && `${result.added} new`, result.updated && `${result.updated} updated`].filter(Boolean);
     notify(parts.length ? `Library file added: ${parts.join(', ')}.` : 'Backup merged into this library.');
-    if (mobile() && result.added) showDrawer('library');
+    if (result.added) showDrawer('library');
   } catch (error) { notify(`Couldn't add ${file.name}: ${error.message}`); }
 }
 document.querySelectorAll('[data-library-file]').forEach(input => input.addEventListener('change', async () => {
@@ -763,11 +813,7 @@ function closeArticle(navigation = 'push') {
   $('#reader-position').textContent = 'THE READING ROOM'; $('#reading-progress').textContent = '';
   if (navigation === 'push') history.pushState(null, '', store?.local ? '#local' : store?.demo ? '#demo' : location.pathname + location.search);
   renderLibrary(); updateReaderButtons();
-  if (mobile()) showDrawer('library');
-  else {
-    document.body.classList.remove('sidebar-collapsed'); closeDrawers();
-    library.move(0);
-  }
+  showDrawer('library');
 }
 document.addEventListener('keydown', e => {
   if (access.blocked || access.busy || e.defaultPrevented || e.isComposing) return;
@@ -782,21 +828,20 @@ document.addEventListener('keydown', e => {
     const progressMenus = document.querySelectorAll('.item-progress-menu[open]');
     if (progressMenus.length) { progressMenus.forEach(menu => { menu.open = false; }); return; }
     if (!$('#selection-actions').hidden) { reader.closeActions(); return; }
-    if (document.body.matches('.library-open, .notes-open')) { closeDrawers(); return; }
+    if (document.body.matches('.library-open, .notes-open')) { dismissDrawer(); return; }
     if (reader.active) { reader.close(); return; }
     if (active) closeArticle();
     return;
   }
   if (document.querySelector('dialog[open]') || !$('#more-menu').hidden) return;
   const move = delta => {
-    if (mobile()) showDrawer('library');
-    else { document.body.classList.remove('sidebar-collapsed'); closeDrawers(); }
+    showDrawer('library');
     library.move(delta);
   };
   const actions = {
     j: () => move(1), k: () => move(-1), r: toggleRead, s: () => toggleStar(),
     h: () => reader.highlight(), n: () => { showDrawer('notes'); pane.focus(); },
-    '/': () => { if (mobile()) showDrawer('library'); else document.body.classList.remove('sidebar-collapsed'); $('#search').focus(); }, '?': showHelp
+    '/': () => { showDrawer('library'); $('#search').focus(); }, '?': showHelp
   };
   if (e.key === 'Enter' && (!e.target.closest('button,a,summary') || e.target.matches('.library-title'))) {
     e.preventDefault();

@@ -7,4 +7,5 @@ import './queue.test.mjs';
 import './edition.test.mjs';
 import './connections.test.mjs';
 import './reader.test.mjs';
+import './editor.test.mjs';
 import './markdown.test.mjs';

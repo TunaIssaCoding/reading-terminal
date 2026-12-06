@@ -1,3 +1,4 @@
+import { fit, trackEditor, revealEditor } from './editor.js';
 const HIGHLIGHT_TYPE = 'application/x-reading-highlight';
 let nextPaneId = 0;
 
@@ -40,16 +41,17 @@ export class NotesPane {
     const id = `long-notes-${++nextPaneId}`;
     const editorSection = element('section', 'long-notes-section');
     const heading = element('h2', 'notes-section-heading');
-    const label = element('label', '', 'Long notes');
+    const label = element('label', '', 'Reflections');
     label.htmlFor = id;
     heading.append(label);
     this.textarea = element('textarea', 'long-notes-editor');
+    trackEditor(this.textarea);
     this.textarea.id = id;
     this.textarea.rows = 12;
     this.textarea.placeholder = 'Your thoughts, questions, and connections…';
     this.textarea.disabled = true;
     this.textarea.spellcheck = true;
-    const hint = element('p', 'notes-editor-hint', 'Markdown welcome. Drop a highlighted passage here, or use its Send to notes button.');
+    const hint = element('p', 'notes-editor-hint', 'Markdown supported. Drag a highlight here or choose Send to notes.');
     hint.id = `${id}-hint`;
     this.textarea.setAttribute('aria-describedby', hint.id);
     this.dropStatus = element('p', 'notes-drop-status');
@@ -114,7 +116,7 @@ export class NotesPane {
       event.preventDefault();
       this.dragDepth++;
       root.classList.add('is-drag-over');
-      this.dropStatus.textContent = 'Drop to append this highlighted passage to your long notes.';
+      this.dropStatus.textContent = 'Drop to append this highlighted passage to Reflections.';
     });
     dropRoot.addEventListener('dragover', event => {
       event.preventDefault();
@@ -156,13 +158,7 @@ export class NotesPane {
     this.dropStatus.textContent = '';
   }
 
-  autogrow() {
-    const pane = this.root.closest('aside') || this.root;
-    const scrollTop = pane.scrollTop;
-    this.textarea.style.height = '0px';
-    this.textarea.style.height = `${this.textarea.scrollHeight}px`;
-    pane.scrollTop = scrollTop;
-  }
+  autogrow() { fit(this.textarea); }
 
   setArticle(item, notes = {}) {
     const articleId = item ? String(item.id ?? item.slug) : null;
@@ -178,7 +174,7 @@ export class NotesPane {
       }
     } else if (this.textarea.value !== value) this.textarea.value = value;
     this.autogrow();
-    this.textarea.setAttribute('aria-label', item ? `Long notes for ${item.title || 'this article'}` : 'Long notes');
+    this.textarea.setAttribute('aria-label', item ? `Reflections for ${item.title || 'this article'}` : 'Reflections');
     this.clearDrag();
     this.updateMargins(notes?.highlights || []);
     this.updateLinks(notes?.links || []);
@@ -206,7 +202,7 @@ export class NotesPane {
       jump.addEventListener('click', () => this.onJump?.(highlight.id));
       quote.append(jump);
       const note = String(highlight.note || '').trim() ? element('p', 'margin-note-text', String(highlight.note)) : null;
-      const send = element('button', 'margin-send-button', 'Send quote to long notes');
+      const send = element('button', 'margin-send-button', 'Send quote to Reflections');
       send.type = 'button';
       send.disabled = this.articleId === null || !String(highlight.quote || '').trim();
       send.addEventListener('click', () => this.appendQuote(highlight.quote));
@@ -259,9 +255,7 @@ export class NotesPane {
     this.autogrow();
     this.focus();
     this.textarea.setSelectionRange(value.length, value.length);
-    const pane = this.root.closest('aside') || this.root;
-    const bottom = this.textarea.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom;
-    if (bottom > 0) pane.scrollTop += bottom + 16;
+    revealEditor(this.textarea);
     return true;
   }
 
@@ -275,9 +269,7 @@ export class NotesPane {
     this.onChange?.(this.textarea.value);
     this.focus();
     this.textarea.setSelectionRange(this.textarea.value.length, this.textarea.value.length);
-    const pane = this.root.closest('aside') || this.root;
-    const bottom = this.textarea.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom;
-    if (bottom > 0) pane.scrollTop += bottom + 16;
+    revealEditor(this.textarea);
     this.notify?.('Passage appended to Notes.');
     return true;
   }

@@ -289,6 +289,11 @@ def session(browser, base, repo=None, mobile=False, store_only=False, demo=False
 
 
 def select_mode(page, mode):
+    if mode == "library":
+        if page.locator("#library-toggle").get_attribute("aria-expanded") != "true":
+            page.locator("#library-toggle").click()
+        expect(page.locator("#sidebar")).to_be_visible()
+        return
     page.wait_for_selector("body[data-mode]", state="attached")
     target = "#library-scroll" if mode == "library" else "#edition-content" if mode == "edition" else "#mode-content"
     drawer_visible = page.viewport_size["width"] > 860 or page.locator("body.library-open").count()
@@ -305,12 +310,9 @@ def select_mode(page, mode):
 
 
 def opened(page, slug):
-    if page.locator("body").get_attribute("data-mode") != "library":
-        select_mode(page, "library")
-        if page.viewport_size["width"] <= 860 and page.locator("body.library-open").count():
-            page.locator("#library-toggle").click()
+    expect(page.locator("#library-toggle")).to_have_attribute("aria-expanded", "false")
     expect(page.locator(".library-item.is-active")).to_have_attribute("data-library-id", slug)
-    expect(page.locator(NOTES)).to_have_attribute("aria-label", f"Long notes for Fictional field notebook {int(slug[-2:]):02}")
+    expect(page.locator(NOTES)).to_have_attribute("aria-label", f"Reflections for Fictional field notebook {int(slug[-2:]):02}")
     page.wait_for_selector(".source-line")
     assert page.url.endswith("#article=" + slug), page.url
 
@@ -349,6 +351,10 @@ def adjacent_slug(page, direction):
 
 
 def menu_action(page, selector, view=False):
+    if selector in ("#settings-open", "#help-open"):
+        select_mode(page, "library")
+        page.locator(selector).click()
+        return
     page.locator("#more-toggle").click()
     expect(page.locator("#more-menu")).to_be_visible()
     if view:
@@ -773,7 +779,7 @@ def phase_one_surface(browser, base):
                 expect(page.locator(".wordmark")).to_be_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.locator("#more-toggle").click()
-            for selector in ("#view-toggle", "#settings-open", "#help-open"):
+            for selector in ("#view-toggle", "#sync-status"):
                 expect(page.locator(selector)).to_be_visible()
             page.locator("#view-toggle").click()
             expect(page.locator("#theme-toggle")).to_be_visible()
@@ -2043,7 +2049,7 @@ def edition_open(page, slug):
     button = page.locator(f'.edition-pick[data-slug="{slug}"] .edition-open')
     title = button.inner_text()
     button.click()
-    expect(page.locator(NOTES)).to_have_attribute("aria-label", "Long notes for " + title)
+    expect(page.locator(NOTES)).to_have_attribute("aria-label", "Reflections for " + title)
     page.wait_for_selector(".source-line")
     expect(page.locator("body")).to_have_attribute("data-mode", "edition")
     assert "article=" + slug in page.url, page.url
@@ -2083,7 +2089,7 @@ def edition_demo_and_returning(browser, base):
             page.locator(".edition-open").first.focus()
             page.keyboard.press("j")
             page.keyboard.press("Enter")
-            expect(page.locator(NOTES)).to_have_attribute("aria-label", "Long notes for " + titles[1])
+            expect(page.locator(NOTES)).to_have_attribute("aria-label", "Reflections for " + titles[1])
             page.wait_for_selector(".source-line")
             assert "article=" + picks[1] in page.url, page.url
             expect(page.locator("body")).to_have_attribute("data-mode", "edition")
@@ -2091,7 +2097,7 @@ def edition_demo_and_returning(browser, base):
             page.locator(".edition-open").nth(1).focus()
             page.keyboard.press("k")
             page.keyboard.press("Enter")
-            expect(page.locator(NOTES)).to_have_attribute("aria-label", "Long notes for " + titles[0])
+            expect(page.locator(NOTES)).to_have_attribute("aria-label", "Reflections for " + titles[0])
             page.wait_for_selector(".source-line")
             assert "article=" + picks[0] in page.url, page.url
             if mobile:

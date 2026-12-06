@@ -99,34 +99,38 @@
     </div>
   </section>
   <header class="topbar">
+    <button id="library-toggle" class="icon-button" aria-label="Browse library" aria-controls="sidebar" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16"/></svg>
+    </button>
     <a class="wordmark" href="#">reading<span>terminal</span><span class="cursor-mark" aria-hidden="true">_</span></a>
-    <span id="mode-badge" class="badge">DEMO</span>
-    <nav class="collection-tabs" aria-label="Collections">
-      <button type="button" data-collection="library" aria-pressed="true">Library</button>
-      <button type="button" data-collection="papers" aria-pressed="false">Papers</button>
-      <button type="button" data-collection="books" aria-pressed="false">Books &amp; textbooks</button>
-    </nav>
-    <button id="library-toggle" class="text-button" aria-label="Toggle library" aria-controls="sidebar" aria-expanded="true">Library</button>
     <div class="topbar-spacer"></div>
-    <span id="sync-status" role="status" aria-live="polite">Opening local library…</span>
-    <button id="lock-button" class="text-button" hidden>Lock</button>
     <button id="notes-toggle" class="text-button" aria-controls="notes-pane" aria-expanded="false">Notes</button>
     <div class="topbar-more">
       <button id="more-toggle" class="icon-button" aria-label="More options" aria-controls="more-menu" aria-expanded="false">⋯</button>
       <div id="more-menu" class="topbar-menu" aria-label="More options" hidden>
         <button id="view-toggle" aria-controls="view-menu" aria-expanded="false">View</button>
         <div id="view-menu" aria-label="View" hidden>
-          <button id="library-density" aria-label="Library density" aria-controls="library" aria-pressed="true" title="Switch to comfortable library spacing">Compact</button>
+          <div class="view-label">Reading size</div>
+          <div class="reading-sizes" role="group" aria-label="Reading size">
+            <button data-size="small" aria-label="Small reading size"><span>Aa</span>Small</button>
+            <button data-size="normal" aria-label="Default reading size"><span>Aa</span>Default</button>
+            <button data-size="large" aria-label="Large reading size"><span>Aa</span>Large</button>
+          </div>
+          <div class="view-label">Library spacing</div>
+          <button id="library-density" aria-describedby="spacing-hint" aria-label="Library density" aria-controls="library" aria-pressed="true" title="Switch to comfortable library spacing">Compact</button>
+          <p id="spacing-hint">Compact keeps titles on one line. Comfortable wraps titles and adds space between articles.</p>
           <button id="theme-toggle" aria-label="Switch to light theme">Dark theme</button>
         </div>
-        <button id="settings-open">Settings</button>
-        <button id="help-open">Help <kbd>?</kbd></button>
-        <div id="mobile-extras"></div>
+        <div id="mobile-extras">
+          <span id="mode-badge" class="badge">DEMO</span>
+          <span id="sync-status" role="status" aria-live="polite">Opening local library…</span>
+          <button id="lock-button" class="text-button" hidden>Lock</button>
+        </div>
       </div>
     </div>
   </header>
   <div class="workspace">
-    <aside id="sidebar" aria-label="Reading library">
+    <aside id="sidebar" aria-label="Reading library" inert>
       <div class="library-tools">
         <nav class="collection-tabs drawer-collections" aria-label="Collections">
           <button type="button" data-collection="library" aria-pressed="true">Library</button>
@@ -150,7 +154,10 @@
       <div id="library-scroll">
         <nav id="library" aria-label="Articles" data-density="compact"></nav>
       </div>
-      <footer class="sidebar-footer"><span>A little attention, every day.</span><span><kbd>j</kbd> <kbd>k</kbd> navigate · <kbd>↵</kbd> open</span></footer>
+      <footer class="sidebar-footer">
+        <button id="settings-open">Settings</button>
+        <button id="help-open">Help <kbd>?</kbd></button>
+      </footer>
     </aside>
     <main id="reader-pane" tabindex="-1" aria-label="Article reader">
       <div class="reader-toolbar">
@@ -176,10 +183,10 @@
       </section>
       <div id="anchor-warnings" role="status"></div>
       <section id="bot-box" hidden></section>
-      <footer class="reader-footer"><span>SELECT A PASSAGE, THEN <kbd>h</kbd> TO THINK IN THE MARGINS</span><span id="reading-progress">0%</span></footer>
+      <footer class="reader-footer"><span>OPEN A HIGHLIGHT TO WRITE IN THE MARGIN</span><span id="reading-progress">0%</span></footer>
     </main>
     <div id="notes-resizer" role="separator" aria-label="Resize notes pane" aria-orientation="vertical" tabindex="0" aria-valuemin="22" aria-valuemax="55" aria-valuenow="40"></div>
-    <aside id="notes-pane" aria-label="Your notes"><div class="notes-topline"><span>Your notes</span><span>PRIVATE NOTES <button id="notes-close" aria-label="Close notes drawer">×</button></span></div><div id="notes-content"></div></aside>
+    <aside id="notes-pane" aria-label="Your notes"><button id="notes-close" aria-label="Close notes drawer">×</button><div id="notes-content"></div></aside>
   </div>
   <button id="drawer-backdrop" aria-label="Close drawer" hidden></button>
   <div id="selection-actions" class="selection-actions" role="toolbar" aria-label="Selection actions" hidden><button id="highlight-selection">Highlight <kbd>h</kbd></button><button id="send-selection">Send to notes</button><button id="copy-selection">Copy</button></div>
@@ -247,11 +254,12 @@
       <dt><kbd>r</kbd></dt><dd>Toggle Finished / Reading</dd>
       <dt><kbd>s</kbd></dt><dd>Toggle Keeper</dd>
       <dt><kbd>h</kbd></dt><dd>Highlight selected source text</dd>
-      <dt><kbd>n</kbd></dt><dd>Focus Your notes</dd>
+      <dt><kbd>n</kbd></dt><dd>Write in Reflections</dd>
       <dt><kbd>/</kbd></dt><dd>Search the library</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close an overlay, menu or reader</dd>
       <dt><kbd>?</kbd></dt><dd>Open this guide</dd>
     </dl>
+    <p>Select text with a mouse to highlight it, then start typing to add a note. On touch screens, select text and tap Highlight. Open any highlight to write or edit its note.</p>
     <p>Shortcuts stay quiet while you are typing. Automatic changes offer Undo for six seconds. Notes and highlights are saved locally first, then synced to your private repository.</p>
   </dialog>
 </body>
