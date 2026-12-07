@@ -15,18 +15,23 @@ try {
       const path = new URL(route.request().url()).pathname;
       if (path === '/') return route.fulfill({ contentType: 'text/html', body: `
         <meta name="viewport" content="width=device-width,initial-scale=1">
-        <link rel="stylesheet" href="/styles.css">
+        <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/annotations.css">
+        <div id="view-menu"><div class="reading-sizes"></div></div>
         <main style="padding-top:90px" id="reader-pane" tabindex="-1"><article id="article-body" class="article-body"></article></main>
-        <div id="selection-actions" class="selection-actions" hidden><button id="highlight-selection">Highlight</button><button id="copy-selection">Copy</button><button id="send-selection">Send</button></div>
-        <div id="warnings"></div><button id="outside">Elsewhere</button>
+        <div id="selection-actions" class="selection-actions" hidden><button id="highlight-selection">Highlight</button></div>
+        <div id="warnings"></div><div id="margins"></div><button id="outside">Elsewhere</button>
         <script type="module">
           import { Reader } from '/js/reader.js';
+          import { NotesPane } from '/js/notes.js';
+          import { setupAnnotations } from '/js/annotations.js';
           window.saved = [];
+          const pane = new NotesPane({root: document.querySelector('#margins'), onDelete: item => window.removed = item.id});
           window.reader = new Reader({root: document.querySelector('article'), warnings: document.querySelector('#warnings'),
-            onChange: items => window.saved = items, onDelete: item => window.removed = item.id });
+            onChange: items => pane.updateMargins(window.saved = items) });
+          setupAnnotations({reader, pane});
           reader.setArticle('First passage. A **second** passage.\\n\\nAnother paragraph to select.');
         </script>` });
-      if (!/^\/(js\/[\w-]+\.js|styles\.css)$/.test(path)) return route.abort();
+      if (!/^\/(js\/[\w-]+\.js|[\w-]+\.css)$/.test(path)) return route.abort();
       await route.fulfill({ contentType: path.endsWith('.css') ? 'text/css' : 'text/javascript',
         body: await readFile(new URL('..' + path, import.meta.url)) });
     });
@@ -56,11 +61,14 @@ try {
       assert.equal(await page.evaluate(() => getSelection().isCollapsed), true);
       await mark.first().tap();
       assert.equal(await editor.evaluate(el => el === document.activeElement), true);
+      await mark.first().tap();
+      assert.equal(await editor.count(), 0);
     } else {
       await select(0);
       assert.equal(await mark.count(), 1);
       assert.equal(await editor.count(), 0);
       assert.equal(await page.evaluate(() => getSelection().toString()), 'First');
+      assert.equal(await page.locator('#selection-actions').isVisible(), false);
       await page.keyboard.type('j is the first letter');
       assert.equal(await editor.inputValue(), 'j is the first letter');
       await page.keyboard.press('Escape');
@@ -73,10 +81,11 @@ try {
         const text = p.querySelector('mark').firstChild;
         getSelection().setBaseAndExtent(text, 0, text, 5);
       });
-      await page.getByRole('button', { name: 'Remove highlight' }).click();
+      await page.getByRole('button', { name: 'Delete highlight' }).last().click();
       assert.equal(await page.evaluate(() => removed === saved[1].id), true);
       await page.evaluate(() => {
         const text = document.querySelector('strong').firstChild;
+        text.parentElement.scrollIntoView({block: "center"});
         getSelection().setBaseAndExtent(text, 0, text, text.length);
       });
       await page.locator('#highlight-selection').click();
@@ -85,6 +94,22 @@ try {
       assert.equal(await editor.count(), 0);
       await mark.last().click();
       assert.equal(await editor.inputValue(), 'r');
+      const active = page.locator('.annotation-open');
+      assert.equal(await active.locator('.thought-date').count(), 0);
+      await active.locator('.thought-add').click();
+      await active.locator('.thought-input').fill('A later perspective');
+      await active.locator('.thought-save').click();
+      assert.equal(await active.locator('.thought-date').count(), 2);
+      const item = await page.evaluate(() => saved.find(h => h.note === 'r'));
+      assert.equal(item.thoughts[0].text, 'A later perspective');
+      assert.ok(item.thoughts[0].id && Date.parse(item.thoughts[0].date));
+      await mark.last().click();
+      assert.equal(await editor.count(), 0);
+      assert.equal(await page.locator('.note-block .thought-body').isVisible(), false);
+      await page.locator('[data-annotation-mode=expanded]').click();
+      assert.equal(await page.locator('.note-block .thought-body').isVisible(), true);
+      await page.locator('[data-annotation-mode=clean]').click();
+      assert.equal(await page.locator('.note-block .thought-body').isVisible(), false);
       assert.equal(await page.evaluate(() => saved[0].note), 'j is the first letter');
     }
     assert.deepEqual(errors, []);

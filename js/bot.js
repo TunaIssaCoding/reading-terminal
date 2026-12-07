@@ -189,10 +189,10 @@ export class BotBox {
     const summary = parseBotSummary(markdown);
     const date = new Date(summary.date || summary.updated_at);
     const stamp = Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-    this.root.append(element('p', 'bot-attribution', `${summary.summary_by}${stamp ? ` · ${stamp}` : ''} · about your notes`));
+    this.root.append(element('p', 'bot-attribution', `${summary.summary_by}${stamp ? ` · ${stamp}` : ''}`));
     if (isSummaryStale(summary, notes)) this.root.append(element('p', 'bot-stale', 'Your notes changed since this was written.'));
     if (summary.about) {
-      this.root.append(element('h2', 'bot-heading', 'About your notes'), markdownContent(summary.about));
+      this.root.append(markdownContent(summary.about));
     }
     const hidden = new Set(notes?.hidden_links || []);
     const kept = new Set((notes?.links || []).map(link => link.slug));

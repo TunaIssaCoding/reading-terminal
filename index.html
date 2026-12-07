@@ -12,6 +12,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#181a18">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="annotations.css">
+  <link rel="stylesheet" href="flow.css">
+  <link rel="stylesheet" href="discovery.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body class="auth-blocked">
@@ -182,14 +185,13 @@
         <p class="field-help">Or drop the file anywhere on this page. Add new files whenever your AI makes them: articles you already have are updated, never duplicated. Everything stays on this device, so use Settings → Export backup now and then.</p>
       </section>
       <div id="anchor-warnings" role="status"></div>
-      <section id="bot-box" hidden></section>
-      <footer class="reader-footer"><span>OPEN A HIGHLIGHT TO WRITE IN THE MARGIN</span><span id="reading-progress">0%</span></footer>
+      <footer class="reader-footer"><span>TAP A HIGHLIGHT TO OPEN OR CLOSE ITS NOTE</span><span id="reading-progress">0%</span></footer>
     </main>
     <div id="notes-resizer" role="separator" aria-label="Resize notes pane" aria-orientation="vertical" tabindex="0" aria-valuemin="22" aria-valuemax="55" aria-valuenow="40"></div>
-    <aside id="notes-pane" aria-label="Your notes"><button id="notes-close" aria-label="Close notes drawer">×</button><div id="notes-content"></div></aside>
+    <aside id="notes-pane" aria-label="Your notes"><button id="notes-close" aria-label="Close notes drawer">×</button><div id="notes-content"></div><details id="interpretation" open><summary>AI interpretation</summary><section id="bot-box" aria-label="Interpretation of your notes" hidden></section></details></aside>
   </div>
   <button id="drawer-backdrop" aria-label="Close drawer" hidden></button>
-  <div id="selection-actions" class="selection-actions" role="toolbar" aria-label="Selection actions" hidden><button id="highlight-selection">Highlight <kbd>h</kbd></button><button id="send-selection">Send to notes</button><button id="copy-selection">Copy</button></div>
+  <div id="selection-actions" class="selection-actions" role="toolbar" aria-label="Selection actions" hidden><button id="highlight-selection">Highlight <kbd>h</kbd></button></div>
   <div id="toast" role="status" aria-live="polite" hidden></div>
   <dialog id="image-viewer" aria-label="Image viewer">
     <img id="viewer-image" alt="">
@@ -259,7 +261,7 @@
       <dt><kbd>Esc</kbd></dt><dd>Close an overlay, menu or reader</dd>
       <dt><kbd>?</kbd></dt><dd>Open this guide</dd>
     </dl>
-    <p>Select text with a mouse to highlight it, then start typing to add a note. On touch screens, select text and tap Highlight. Open any highlight to write or edit its note.</p>
+    <p>Select text with a mouse to highlight it, then start typing to add a note. On touch screens, select text and tap Highlight. Tap a highlight to open its note, then tap it again to close it. Delete highlights in Notes.</p>
     <p>Shortcuts stay quiet while you are typing. Automatic changes offer Undo for six seconds. Notes and highlights are saved locally first, then synced to your private repository.</p>
   </dialog>
 </body>

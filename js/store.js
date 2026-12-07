@@ -84,6 +84,34 @@ function emptyNotes() {
   return { long_notes: '', highlights: [], links: [], hidden_links: [], updated_at: EPOCH, long_notes_updated_at: EPOCH, deleted_highlights: {} };
 }
 
+// Follow-ups are append-only. Merge by ID independently of edits to the original note.
+function mergeThoughts(...lists) {
+  const byId = new Map();
+  for (const list of lists) {
+    if (list == null) continue;
+    if (!Array.isArray(list)) throw new Error('Invalid dated thoughts.');
+    for (const entry of list) {
+      if (!safeKey(entry?.id) || typeof entry.text !== 'string' || !Number.isFinite(Date.parse(entry.date))) {
+        throw new Error('Invalid dated thought.');
+      }
+      const thought = { id:entry.id, date:entry.date, text:entry.text };
+      const old = byId.get(thought.id);
+      if (!old || JSON.stringify(thought) > JSON.stringify(old)) byId.set(thought.id, thought);
+    }
+  }
+  return [...byId.values()].sort((a,b)=>stamp(a.date)-stamp(b.date) || a.id.localeCompare(b.id));
+}
+
+// The existing reading bot reads highlights[].note. Give it the complete thread
+// on the wire, keeping the typed entries separate in the editor and backups.
+function threadSuffix(thoughts) {
+  return thoughts.map(t => '\n\n[' + t.date.slice(0,10) + '] ' + t.text).join('');
+}
+export function notesForSync(notes) {
+  return {...notes, highlights:notes.highlights.map(h => h.thoughts?.length
+    ? {...h, note:h.note + threadSuffix(h.thoughts), thread_format:1} : h)};
+}
+
 function normalizeNotes(input) {
   if (input == null) return emptyNotes();
   if (!dictionary(input) || (input.long_notes !== undefined && typeof input.long_notes !== 'string') ||
@@ -117,6 +145,12 @@ function normalizeNotes(input) {
       para: Number.isInteger(entry.para) && entry.para >= 0 ? entry.para : 0,
       note: String(entry.note || ''), created_at: newest(entry.created_at || updated), updated_at: updated,
     };
+    const thoughts = mergeThoughts(entry.thoughts);
+    if (thoughts.length) {
+      value.thoughts = thoughts;
+      const suffix = threadSuffix(thoughts);
+      if (entry.thread_format === 1 && value.note.endsWith(suffix)) value.note = value.note.slice(0, -suffix.length);
+    }
     if (Number.isInteger(entry.start) && entry.start >= 0) value.start = entry.start;
     if (typeof entry.still_agree_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.still_agree_at) &&
         Number.isFinite(Date.parse(entry.still_agree_at))) value.still_agree_at = entry.still_agree_at;
@@ -161,13 +195,20 @@ function mergeKeptLinks(a, b, base) {
 function mergeHighlight(left, right, before, winner) {
   if (!left || !right) return clone(winner);
   const content = highlight => {
-    const { still_agree_at, updated_at, ...fields } = highlight || {};
+    const { still_agree_at, updated_at, thoughts, ...fields } = highlight || {};
     return fields;
   };
   // An agreement-only edit must not replace an independently edited quote or note.
   const selected = equal(content(left), content(before)) ? right
     : equal(content(right), content(before)) ? left : winner;
   const result = { ...selected, updated_at: newest(left.updated_at, right.updated_at) };
+  // Anchor offsets and creation timestamps can change when another device
+  // reattaches a quote. Resolve the user's text separately from those fields.
+  if (before && left.note === before.note) result.note = right.note;
+  else if (before && right.note === before.note) result.note = left.note;
+  if (before) result.created_at = before.created_at;
+  const thoughts = mergeThoughts(left.thoughts, right.thoughts, before?.thoughts);
+  if (thoughts.length) result.thoughts = thoughts;
   const agreement = left.still_agree_at === right.still_agree_at ? left.still_agree_at
     : left.still_agree_at === before?.still_agree_at ? right.still_agree_at
       : right.still_agree_at === before?.still_agree_at ? left.still_agree_at
@@ -996,6 +1037,7 @@ export class ReadingStore extends EventTarget {
   async _putRemote(path, content, sha) {
     if (!writablePath(path)) throw new Error('Refusing to write outside user/state.json, user/queue.json and user/notes/.');
     await this._checkRepository();
+    if (path.startsWith('user/notes/')) content = notesForSync(content);
     const body = { message: `Update reading ${path === 'user/state.json' ? 'state' : path === 'user/queue.json' ? 'queue' : 'notes'}`, content: utf8Base64(`${JSON.stringify(content, null, 2)}\n`), branch: this.settings.branch };
     if (sha) body.sha = sha;
     const result = await this._request(this._contentUrl(path), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

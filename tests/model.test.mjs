@@ -326,3 +326,21 @@ test('source filter options dedupe by the shortened display label and still matc
   assert.ok(displaySourceLabel(b, paper) !== 'Yang et al.');
 });
 
+
+test('concurrent follow-ups survive an independent original edit and bot serialization', async () => {
+  const {notesForSync} = await import('../js/store.js');
+  const first = {id:'a',date:'2026-01-01T00:00:00Z',text:'First reconsideration'};
+  const later = {id:'b',date:'2026-02-01T00:00:00Z',text:'Another thought'};
+  const h = {id:'highlight',quote:'Author words',note:'Original',updated_at:first.date};
+  const base = {highlights:[h],long_notes:'Separate reflection'};
+  const left = {...base,highlights:[{...h,note:'Edited',thoughts:[first]}]};
+  const right = {...base,highlights:[{...h,updated_at:later.date,thoughts:[later]}]};
+  const merged = mergeNotes(left,right,base);
+  assert.deepEqual(merged,mergeNotes(right,left,base));
+  assert.equal(merged.highlights[0].note,'Edited');
+  assert.deepEqual(merged.highlights[0].thoughts,[first,later]);
+  const wire = notesForSync(merged);
+  assert.match(wire.highlights[0].note,/Edited[\s\S]*First reconsideration[\s\S]*Another thought/);
+  assert.equal(wire.long_notes,'Separate reflection');
+  assert.deepEqual(mergeNotes(wire,wire),merged);
+});

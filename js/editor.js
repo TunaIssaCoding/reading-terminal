@@ -92,8 +92,11 @@ export function trackEditor(editor) {
     const resize = new ResizeObserver(([entry]) => {
       if (width === entry.contentRect.width) return;
       width = entry.contentRect.width;
-      fit(editor);
-      session.schedule();
+      requestAnimationFrame(() => {
+        if (!editor.isConnected) return;
+        fit(editor);
+        session.schedule();
+      });
     });
     resize.observe(editor);
     // WebKit can remove a focused editor during a re-render without firing blur.

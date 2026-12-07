@@ -9,3 +9,4 @@ import './connections.test.mjs';
 import './reader.test.mjs';
 import './editor.test.mjs';
 import './markdown.test.mjs';
+import './discovery.test.mjs';

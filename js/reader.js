@@ -64,33 +64,14 @@ function separateImageParagraphs(root) {
 }
 
 export class Reader {
-  constructor({ root, warnings, onChange, onQuote, onDelete, onOpen, getAsset, notify }) {
-    Object.assign(this, { root, warnings, onChange, onQuote, onDelete, onOpen, getAsset, notify });
+  constructor({ root, warnings, onChange, onOpen, getAsset, notify }) {
+    Object.assign(this, { root, warnings, onChange, onOpen, getAsset, notify });
     this.highlights = []; this.lines = []; this.active = null;
     this.actions = document.querySelector('#selection-actions');
     document.addEventListener('selectionchange', () => this.captureSelection());
     this.actions.addEventListener('pointerdown', e => e.preventDefault());
     this.highlightButton = document.querySelector('#highlight-selection');
-    this.removeButton = document.createElement('button');
-    this.removeButton.textContent = 'Remove highlight';
-    this.removeButton.addEventListener('click', () => {
-      const item = this.selectedHighlight();
-      if (item) this.onDelete(structuredClone(item));
-    });
-    this.highlightButton.after(this.removeButton);
     this.highlightButton.addEventListener('click', () => this.highlight());
-    document.querySelector('#send-selection').addEventListener('click', () => {
-      if (!this.selection) return;
-      const quote = this.selection.quote;
-      this.closeActions(); this.onQuote(quote);
-    });
-    document.querySelector('#copy-selection').addEventListener('click', async () => {
-      if (!this.selection) return;
-      const quote = this.selection.quote;
-      this.closeActions();
-      try { await navigator.clipboard.writeText(quote); window.getSelection()?.removeAllRanges(); this.notify('Passage copied.'); }
-      catch { this.notify('Clipboard unavailable. Use your browser’s Copy command.'); }
-    });
     document.addEventListener('pointerdown', e => {
       this.mouseSelection = e.pointerType === 'mouse' && e.button === 0 &&
         this.root.contains(e.target) && !isTyping(e.target) ? e : null;
@@ -134,30 +115,30 @@ export class Reader {
     });
     this.root.addEventListener('click', e => {
       const mark = elementTarget(e.target)?.closest('[data-highlight]');
-      if (mark) {
-        e.preventDefault(); this.edit(mark.dataset.highlight);
+      if (mark && (this.root.dataset.annotations !== 'clean' || this.active === mark.dataset.highlight)) {
+        e.preventDefault();
+        if (this.active === mark.dataset.highlight) {
+          if (this.root.dataset.annotations === 'expanded') this.folded.add(this.active);
+          this.close();
+        }
+        else this.edit(mark.dataset.highlight);
       } else {
         const link = elementTarget(e.target)?.closest('[data-article]');
         if (link) { e.preventDefault(); this.onOpen(link.dataset.article); }
       }
     });
-    this.root.addEventListener('dragstart', e => this.drag(e));
-    this.root.addEventListener('dragend', () => document.body.classList.remove('dragging-highlight'));
     this.root.addEventListener('input', e => this.input(e));
     this.root.addEventListener('compositionend', e => this.input(e));
     this.root.addEventListener('keydown', e => this.editorKey(e));
     this.root.addEventListener('click', e => {
       const button = elementTarget(e.target)?.closest('[data-note-action]');
       if (!button) return;
-      const item = this.highlights.find(h => h.id === button.dataset.id);
-      if (!item) return;
-      if (button.dataset.noteAction === 'delete') {
-        this.onDelete(structuredClone(item));
-      } else if (button.dataset.noteAction === 'quote') this.onQuote(item.quote);
-      else this.edit(item.id);
+      this.edit(button.dataset.id);
     });
   }
   setArticle(markdown, highlights = []) {
+    this.folded = new Set();
+    this.annotations?.clearDrafts();
     this.markdown = markdown; this.highlights = structuredClone(highlights);
     this.active = null; this.pendingNote = null; this.selection = null; this.closeActions(); this.layout();
   }
@@ -242,8 +223,8 @@ export class Reader {
           const run = document.createElement(highlight ? 'mark' : 'span');
           run.className = 'source-run'; run.dataset.offset = a; run.dataset.end = b;
           if (highlight) {
-            run.dataset.highlight = highlight.h.id; run.draggable = true;
-            run.title = 'Click to add or edit a note · drag to Reflections';
+            run.dataset.highlight = highlight.h.id;
+            run.title = 'Open or close this passage’s notes';
           }
           const range = rangeAt(nodes, a - globalStart, b - globalStart);
           let content = range.cloneContents();
@@ -315,10 +296,8 @@ export class Reader {
       prefix: this.text.slice(Math.max(0, start - 48), start), suffix: this.text.slice(end, end + 48) };
     const existing = this.selectedHighlight();
     if (this.pendingNote !== existing?.id) this.pendingNote = null;
-    this.highlightButton.hidden = !!existing;
-    this.removeButton.hidden = !existing;
     this.selectionRange = range.cloneRange();
-    this.actions.hidden = !!this.mouseSelection;
+    this.actions.hidden = !!this.mouseSelection || !!existing;
     if (!this.actions.hidden) this.positionActions();
   }
   positionActions() {
@@ -364,7 +343,7 @@ export class Reader {
     this.pendingNote = item.id;
     this.renderPassages(null, { start, end });
     if (!existing) this.changed();
-    // Keep native Copy, drag and the floating actions available after mouse highlighting.
+    // Preserve the native selection for Copy after mouse highlighting.
     const runs = [...this.root.querySelectorAll('.source-run')];
     const first = runs.find(run => Number(run.dataset.offset) === start);
     const last = runs.find(run => Number(run.dataset.end) === end);
@@ -407,6 +386,7 @@ export class Reader {
     this.pendingNote = null;
     window.getSelection()?.removeAllRanges();
     this.closeActions();
+    this.folded?.delete(id);
     this.active = id;
     this.renderNotes();
     this.focusNote(id, this.highlights.find(h => h.id === id)?.note.length || 0);
@@ -424,7 +404,8 @@ export class Reader {
     this.lines.forEach(line => line.gap.replaceChildren());
     const placed = this.anchors.filter(a => a.start !== undefined).sort((a, b) => a.start - b.start);
     for (const { h, noteAt } of placed) {
-      if (!h.note?.trim() && this.active !== h.id) continue;
+      if (this.root.dataset.annotations === 'expanded' && this.folded?.has(h.id)) continue;
+      if (!h.note?.trim() && !h.thoughts?.length && this.active !== h.id) continue;
       const line = this.lines.find(value => value.end === noteAt) || this.lines.findLast(value => value.start < noteAt);
       if (!line) continue;
       const block = this.noteBlock(h);
@@ -432,29 +413,26 @@ export class Reader {
       const editor = block.querySelector('.note-editor');
       if (editor) fit(editor);
     }
+    this.annotations?.markNotes();
     if (focus) this.focusNote(focus.id, focus.offset, false);
   }
   noteBlock(h) {
     const block = document.createElement('span'); block.className = 'note-block'; block.dataset.id = h.id;
     if (this.active === h.id) {
+      block.classList.add('annotation-open');
       const editor = document.createElement('textarea'); editor.className = 'note-editor';
       trackEditor(editor);
       editor.rows = 1; editor.value = h.note || ''; editor.dataset.id = h.id;
       editor.placeholder = 'Your note on this passage…';
       editor.setAttribute('aria-label', 'Note on the highlighted passage');
       block.append(editor);
-    } else {
+    } else if (h.note?.trim()) {
       const note = document.createElement('button'); note.type = 'button'; note.className = 'note-text';
       note.dataset.noteAction = 'edit'; note.dataset.id = h.id; note.textContent = h.note;
       note.setAttribute('aria-label', `Edit note: ${h.note}`);
       block.append(note);
     }
-    const controls = document.createElement('span'); controls.className = 'note-controls';
-    for (const [action, text, label] of [['quote', '↗', 'Send highlighted passage to Reflections'], ['delete', '×', 'Delete highlight']]) {
-      const button = document.createElement('button'); button.type = 'button'; button.dataset.noteAction = action;
-      button.dataset.id = h.id; button.textContent = text; button.setAttribute('aria-label', label); button.title = label; controls.append(button);
-    }
-    block.append(controls);
+    this.annotations?.appendThread(block, h, true);
     return block;
   }
   focusNote(id, offset, opening = true) {
@@ -473,7 +451,9 @@ export class Reader {
     const h = this.highlights.find(item => item.id === editor.dataset.id);
     if (!h) return;
     // The note is one text box below its sentence, so typing never rebuilds the article.
+    const hadNote = !!h.note?.trim();
     h.note = editor.value; h.updated_at = new Date().toISOString();
+    if (hadNote !== !!h.note.trim()) this.annotations?.notePresenceChanged(editor, h);
     this.changed();
   }
   editorKey(e) {
@@ -483,16 +463,6 @@ export class Reader {
     if (e.key === 'Escape' || (e.key === 'Backspace' && !h?.note)) {
       e.preventDefault(); e.stopPropagation(); this.close(); this.root.closest('main').focus({ preventScroll: true });
     }
-  }
-  drag(e) {
-    const mark = elementTarget(e.target)?.closest('[data-highlight]');
-    if (!mark) return;
-    const h = this.highlights.find(item => item.id === mark.dataset.highlight);
-    e.dataTransfer.setData('application/x-reading-highlight', JSON.stringify({ id: h.id, quote: h.quote }));
-    e.dataTransfer.setData('text/plain', h.quote); e.dataTransfer.effectAllowed = 'copy';
-    const ghost = document.createElement('div'); ghost.className = 'drag-ghost'; ghost.textContent = h.quote.slice(0, 140);
-    document.body.append(ghost); e.dataTransfer.setDragImage(ghost, 20, 20);
-    setTimeout(() => ghost.remove(), 0); document.body.classList.add('dragging-highlight'); this.closeActions();
   }
   renderWarnings() {
     this.warnings.replaceChildren();

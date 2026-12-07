@@ -1,0 +1,34 @@
+.flow-ending {
+  max-width:calc(38 * var(--reading-size)); margin:3rem auto 2rem;
+  padding:1.6rem 0 0; border-top:1px solid var(--line);
+}
+.flow-ending label { display:block; font:normal calc(var(--reading-size) * 1.4)/1.35 var(--serif); }
+#flow-reflect {
+  width:100%; display:block; min-height:5.2em; margin:.8rem 0 .45rem;
+  padding:.65em .8em; border:0; border-left:2px solid var(--line); border-radius:0;
+  background:var(--panel); overflow:hidden; resize:none; font:normal max(16px,var(--reading-size))/1.65 var(--serif);
+}
+#flow-reflect:focus { border-color:var(--accent); outline-offset:3px; }
+#flow-reflect::placeholder,.flow-ending small { color:var(--muted); }
+.flow-ending small { font:12px/1.5 var(--sans); }
+.flow-wayback {
+  position:fixed; z-index:15; top:66px; left:calc((100% - var(--notes-width)) / 2);
+  transform:translateX(-50%); display:flex; align-items:stretch; border:1px solid var(--line);
+  border-radius:24px; overflow:hidden; background:var(--raised); box-shadow:0 3px 16px #0003;
+}
+.flow-wayback button { border:0; border-radius:0; min-height:40px; padding:0 16px; color:var(--accent); white-space:nowrap; }
+.flow-wayback button:hover { background:var(--panel); }
+.flow-wayback button:focus-visible { outline-offset:-4px; }
+.flow-wayback button:last-child { color:var(--muted); border-left:1px solid var(--line); font-size:19px; }
+body:is(.auth-blocked,.library-open,.notes-open) .flow-wayback { display:none; }
+@media(max-width:860px) {
+  .flow-wayback { left:50%; }
+  .flow-wayback button { min-height:44px; }
+  .topbar { transition:transform .18s ease; }
+  body.flow-quiet .topbar { transform:translateY(-100%); }
+  /* Expand upward into the header without shifting any line of the article. */
+  body.flow-quiet #reader-pane { top:-56px; height:calc(100% + 56px); padding-top:56px; }
+  body.flow-quiet .flow-wayback { top:max(10px,env(safe-area-inset-top)); }
+  body.flow-quiet :is(#reader-position,#progress-chip,#reading-progress) { visibility:hidden; }
+}
+@media(prefers-reduced-motion:reduce) { .topbar { transition:none; } }

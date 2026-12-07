@@ -1,0 +1,20 @@
+#my-writing{width:100%;margin:0 0 18px;min-height:40px;color:var(--accent)}
+dialog.discovery{
+  width:min(680px,calc(100vw - 24px));padding:clamp(16px,4vw,32px);
+  overflow-wrap:anywhere;overscroll-behavior:contain
+}
+.discovery .dialog-header{align-items:center;margin-bottom:18px}
+.discovery .dialog-header h2{margin:0}
+.discovery .dialog-header button{min-width:44px;min-height:44px}
+.discovery input{font-size:16px;margin-bottom:10px}
+.discovery-nav{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.discovery-nav button{font-size:12px;line-height:1.4;padding:7px 10px}
+.discovery-nav button[aria-pressed=true]{color:var(--accent);background:var(--raised);border-color:var(--accent)}
+.discovery-summary,.discovery-meta{font:12px/1.6 var(--sans);color:var(--muted)}
+.discovery-list article{padding:20px 0;border-top:1px solid var(--line)}
+.discovery-list blockquote{margin:12px 0;padding-left:16px;border-left:2px solid var(--accent);font:18px/1.55 var(--serif);white-space:pre-wrap}
+.discovery-list p{font:15px/1.65 var(--sans);color:var(--text);margin:12px 0;white-space:pre-wrap}
+.discovery-source{color:var(--accent);border:0;padding:6px 0;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.discovery-source:hover{text-decoration:underline}
+.discovery-source::after{content:" ↗"}
+@media(pointer:coarse){#my-writing,.discovery button{min-height:44px}}

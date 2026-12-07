@@ -1,3 +1,6 @@
+import { setupAnnotations } from './annotations.js';
+import { setupFlow } from './flow.js';
+import { setupDiscovery } from './discovery.js';
 import { fit } from './editor.js';
 import { ReadingStore, getSettings, saveSettings } from './store.js';
 import { Library, noteCount, tagLabel } from './library.js';
@@ -60,14 +63,17 @@ const pane = new NotesPane({ root: $('#notes-content'), onChange: value => {
   if (!active) return;
   notes.long_notes = value; notes.long_notes_updated_at = now(); saveNotes();
 }, onOpen: openArticle, getItem: slug => libraryItems.find(item => item.slug === slug),
-onRemoveLink: slug => changeConnection('unkeep', slug), onJump: id => {
+onDelete: deleteHighlight, onRemoveLink: slug => changeConnection('unkeep', slug), onJump: id => {
+  document.dispatchEvent(new Event('readerjump'));
   closeDrawers(); reader.edit(id);
 }, notify });
 const reader = new Reader({ root: $('#article-body'), warnings: $('#anchor-warnings'), onChange: highlights => {
   if (!active) return;
   notes.highlights = highlights; pane.updateMargins(highlights.filter(h => !h.deleted)); saveNotes();
-}, onQuote: quote => { showDrawer('notes'); pane.appendQuote(quote); }, onOpen: openArticle,
-getAsset: path => store.getAsset(path, active ? `articles/${active.slug}.md` : ''), notify, onDelete: deleteHighlight });
+}, onOpen: openArticle,
+getAsset: path => store.getAsset(path, active ? `articles/${active.slug}.md` : ''), notify });
+// Keep the interpretation next to Reflections even on heavily annotated essays.
+$('#notes-content .notes-divider').before($('#interpretation'));
 new ImageViewer({ dialog: $('#image-viewer') });
 const botBox = new BotBox({ root: $('#bot-box'), onOpen: openArticle,
   getItem: slug => libraryItems.find(item => item.slug === slug),
@@ -76,6 +82,40 @@ const botBox = new BotBox({ root: $('#bot-box'), onOpen: openArticle,
   onHide: slug => changeConnection('hide', slug),
 });
 
+// Read from the active store only. A lock or account switch invalidates pending results.
+async function allWriting() {
+  const source = store;
+  if (!source) return {};
+  const slugs = new Set([...notesCache.keys(), ...await source.getNoteSlugs()]);
+  const result = Object.create(null);
+  const pending = slugs.values();
+  await Promise.all(Array.from({length:4}, async () => {
+    for (const slug of pending) {
+      if (source !== store) return;
+      result[slug] = notesCache.get(slug) ?? await source.getNotes(slug);
+    }
+  }));
+  if (source !== store) return {};
+  if (active) result[active.slug] = notes;
+  return result;
+}
+
+async function openWriting(slug, id) {
+  document.dispatchEvent(new CustomEvent('readerjump',{detail:{slug,id}}));
+  await openArticle(slug);
+  if (active?.slug !== slug) return;
+  if (!id) {
+    showDrawer('notes');
+    $('#notes-pane').scrollTop = 0;
+    pane.focus();
+    return;
+  }
+  const mark = reader.root.querySelector('mark[data-highlight="' + CSS.escape(id) + '"]');
+  if (!mark) return notify('This passage is no longer anchored in the article.');
+  mark.scrollIntoView({block:'center'});
+  mark.animate([{outline:'2px solid var(--amber)'},{outline:'2px solid transparent'}],{duration:1500});
+}
+
 function writeArticleNotes(slug, value) {
   value.updated_at = now();
   notesCache.set(slug, structuredClone(value));
@@ -83,7 +123,7 @@ function writeArticleNotes(slug, value) {
     notes = value;
     reader.updateHighlights(notes.highlights);
     pane.setArticle(active, { ...notes, highlights: reader.getHighlights() });
-    botBox.render(bot, notes);
+    botBox.render(bot, notes); document.dispatchEvent(new Event('noteschange'));
   }
   renderLibrary();
   return store.saveNotes(slug, value);
@@ -212,7 +252,7 @@ function saveNotes() {
   const countBefore = noteCount({ notes: notesCache.get(active.slug) });
   notes.updated_at = now(); notesCache.set(active.slug, structuredClone(notes));
   persist(store.saveNotes(active.slug, notes));
-  botBox.render(bot, notes);
+  botBox.render(bot, notes); document.dispatchEvent(new Event('noteschange'));
   // Redrawing all ~1,500 library rows took most of each keystroke. A note edit only changes
   // what the library shows when the row's ✎ count changes, or the order under "With notes".
   clearTimeout(libraryTimer);
@@ -236,6 +276,7 @@ function deleteHighlight(highlight) {
     if (store !== currentStore) return;
     if (active?.slug === slug) {
       notes = restored; reader.updateHighlights(notes.highlights); pane.updateMargins(reader.getHighlights());
+      botBox.render(bot, notes); document.dispatchEvent(new Event('noteschange'));
     }
     renderLibrary();
   } });
@@ -350,13 +391,14 @@ async function openArticle(id, navigation = 'push', openingTime = null) {
     reader.setArticle(content, notes.highlights);
     renderImages(item);
     pane.setArticle(item, { ...notes, highlights: reader.getHighlights() });
-    botBox.render(bot, notes);
+    botBox.render(bot, notes); document.dispatchEvent(new Event('noteschange'));
     const savedPosition = currentItem()?.position || 0;
     if (savedPosition && currentItem()?.progress === 'reading') {
       const paneEl = $('#reader-pane'), bodyEl = $('#article-body');
       const bodyStart = bodyEl.getBoundingClientRect().top - paneEl.getBoundingClientRect().top + paneEl.scrollTop;
       paneEl.scrollTop = Math.max(0, bodyStart + savedPosition * bodyEl.offsetHeight - paneEl.clientHeight);
     }
+    document.dispatchEvent(new Event('articlechange'));
     requestAnimationFrame(() => { if (version === openVersion) articleReady = true; });
     renderLibrary(); $('#reading-progress').textContent = `${Math.round(savedPosition * 100)}%`;
   } catch (error) {
@@ -368,6 +410,7 @@ async function openArticle(id, navigation = 'push', openingTime = null) {
 }
 
 async function connect(settings = getSettings()) {
+  document.dispatchEvent(new Event('disconnect'));
   const version = ++connectionVersion; ++openVersion; ++searchVersion;
   flushPosition();
   store?.dispose();
@@ -394,7 +437,7 @@ async function connect(settings = getSettings()) {
     if (slug === active?.slug && articleReady) {
       notes = merged; reader.updateHighlights(merged.highlights || []);
       notes.links ||= []; notes.hidden_links ||= [];
-      pane.setArticle(active, { ...notes, highlights: reader.getHighlights() }); botBox.render(bot, notes);
+      pane.setArticle(active, { ...notes, highlights: reader.getHighlights() }); botBox.render(bot, notes); document.dispatchEvent(new Event('noteschange'));
     }
     renderLibrary();
   });
@@ -402,7 +445,7 @@ async function connect(settings = getSettings()) {
     if (store !== currentStore) return;
     summaries.set(event.detail.slug, event.detail.markdown);
     if (event.detail.slug === active?.slug && articleReady) {
-      bot = event.detail.markdown; botBox.render(bot, notes);
+      bot = event.detail.markdown; botBox.render(bot, notes); document.dispatchEvent(new Event('noteschange'));
     }
   });
   store.addEventListener('article-updated', event => {
@@ -430,7 +473,7 @@ async function connect(settings = getSettings()) {
     else {
       $('#article-header').replaceChildren(text('h1', libraryItems.length ? 'Choose something to read.' : store.local ? 'Your library is empty.' : 'A quiet place to read.'));
       showLocalStart(Boolean(store.local) && !libraryItems.length);
-      reader.setArticle(''); pane.setArticle(null); botBox.render('', {}); updateReaderButtons();
+      reader.setArticle(''); pane.setArticle(null); botBox.render('', {}); document.dispatchEvent(new Event('articlechange')); updateReaderButtons();
       showDrawer('library');
     }
     const noteSlugs = await currentStore.getNoteSlugs();
@@ -454,6 +497,7 @@ async function connect(settings = getSettings()) {
 }
 
 async function disconnect() {
+  document.dispatchEvent(new Event('disconnect'));
   ++connectionVersion; ++openVersion; ++searchVersion; clearTimeout(searchTimer);
   flushPosition();
   const previous = store; store = null;
@@ -461,7 +505,7 @@ async function disconnect() {
   bodies.clear(); searchIndex.clear(); notesCache.clear(); summaries.clear();
   query = ''; tag = ''; starredOnly = false; progressFilter = ''; withNotes = false; shortOnly = false; sourceFilter = '';
   $('#search').value = ''; $('#search-status').textContent = ''; $('#progress-filter').value = ''; $('#source-filter').value = '';
-  reader.close(); reader.setArticle('', []); pane.setArticle(null); botBox.render('', {}); $('#article-header').replaceChildren();
+  reader.close(); reader.setArticle('', []); pane.setArticle(null); botBox.render('', {}); document.dispatchEvent(new Event('articlechange')); $('#article-header').replaceChildren();
   renderLibrary(); updateReaderButtons(); closeDrawers();
   $('#reader-position').textContent = 'THE READING ROOM'; $('#sync-status').textContent = '';
   closeMore(); for (const dismiss of [...notices]) dismiss();
@@ -808,7 +852,7 @@ window.addEventListener('drop', async event => {
 function closeArticle(navigation = 'push') {
   flushPosition();
   ++openVersion; active = null; articleReady = false; notes = emptyNotes(); bot = '';
-  reader.close(); reader.setArticle('', []); pane.setArticle(null); botBox.render('', {}); $('#reader-more').open = false;
+  reader.close(); reader.setArticle('', []); pane.setArticle(null); botBox.render('', {}); document.dispatchEvent(new Event('articlechange')); $('#reader-more').open = false;
   $('#article-header').replaceChildren(text('h1', 'Choose something to read.'));
   $('#reader-position').textContent = 'THE READING ROOM'; $('#reading-progress').textContent = '';
   if (navigation === 'push') history.pushState(null, '', store?.local ? '#local' : store?.demo ? '#demo' : location.pathname + location.search);
@@ -872,8 +916,14 @@ function refreshOpenNotes() {
   if (!store || !active || !articleReady || document.hidden || Date.now() - lastNoteEditAt < 5000) return;
   void store.refreshNotes(active.slug);
 }
-window.addEventListener('focus', refreshOpenNotes);
+window.addEventListener('focus', () => {
+  refreshOpenNotes();
+  if (store && active && articleReady && !document.hidden) persist(store.getSummary(active.slug));
+});
 setInterval(refreshOpenNotes, 30000);
 window.addEventListener('online', () => { if (store) persist(store.flush()); });
+setupAnnotations({reader, pane, notify});
+setupFlow({reader, pane, getActive:()=>active, open:openArticle});
+setupDiscovery({getItems:items, getAllNotes:allWriting, open:openWriting, notify});
 closeDrawers(); void access.start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => { /* The app still works when service workers are disabled. */ });

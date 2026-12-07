@@ -1,0 +1,35 @@
+.annotation-picker { margin: 14px 0; }
+.annotation-modes { display: flex; gap: 3px; }
+#view-menu .annotation-modes button { flex: 1; min-width: 0; padding: 9px 3px; text-align: center; font: 12px var(--sans); border: 1px solid var(--line); }
+#view-menu .annotation-modes button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; background: var(--raised); }
+.annotation-hint { margin: 7px 0; color: var(--muted); font: 12px/1.5 var(--sans); }
+.article-body:is([data-annotations="collapsed"], [data-annotations="clean"]) .line-gap:not(:has(.annotation-open)),
+.article-body:is([data-annotations="collapsed"], [data-annotations="clean"]) .note-block:not(.annotation-open) { display: none; }
+.article-body[data-annotations="collapsed"] mark.has-thought::after { content: ''; display: inline-block; width: .29em; height: .29em; margin: 0 .12em; vertical-align: super; background: var(--amber); border-radius: 50%; }
+.article-body[data-annotations="clean"] mark.source-run[data-highlight] { background: transparent; border-color: transparent; cursor: text; }
+.article-body:not([data-annotations="clean"]) mark::selection,
+.article-body:not([data-annotations="clean"]) mark *::selection { background: transparent; color: inherit; }
+.thought-thread, .thought-entry, .thought-date, .thought-body { display: block; }
+.thought-entry { margin-top: .7em; padding-top: .7em; border-top: 1px solid var(--line); }
+.thought-date { margin: 0 0 .35em; color: var(--muted); font: 11px/1.5 var(--mono); letter-spacing: .03em; }
+.thought-body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--amber); font: italic max(16px, calc(var(--reading-size, 18px) * .9))/1.55 var(--serif); }
+.thought-thread button { border: 0; padding: 5px 0; margin: 3px 14px 0 0; font: 12px/1.5 var(--sans); color: var(--accent); background: transparent; }
+.thought-thread button:hover { text-decoration: underline; }
+.thought-thread .thought-save { padding: 6px 11px; background: var(--accent); color: var(--bg); }
+.thought-thread .thought-cancel { color: var(--muted); }
+.thought-form { margin: 9px 0; }
+.thought-input { display: block; width: 100%; min-height: 4em; box-sizing: border-box; padding: 8px 10px; resize: none; overflow: hidden; font: 16px/1.55 var(--serif); }
+@media (pointer: coarse) {
+  .thought-thread button { min-height: 44px; }
+}
+.article-body .source-run[data-highlight] { cursor: pointer; }
+.article-body .note-block { padding-right: 0; }
+.margin-delete { color: var(--muted); font: 12px var(--sans); border: 0; padding: 6px 0; background: transparent; }
+.margin-delete:hover { color: var(--text); text-decoration: underline; }
+@media (pointer: coarse) { .margin-delete { min-height: 44px; } }
+
+#interpretation:has(#bot-box[hidden]) { display: none; }
+#interpretation { margin: 18px 0; }
+#interpretation summary { cursor: pointer; font: 600 14px/1.5 var(--sans); }
+#interpretation #bot-box { margin: 10px 0 0; }
+#notes-content .thought-input { min-height: 4em; font: 16px/1.55 var(--serif); }

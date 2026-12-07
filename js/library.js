@@ -17,7 +17,7 @@ function lookup(collection, key) {
 export function noteCount(item) {
   const notes = item.notes || {};
   return Number(Boolean(String(notes.long_notes || '').trim())) + (notes.highlights || []).reduce((count, highlight) => (
-    count + Number(!highlight.deleted && !notes.deleted_highlights?.[highlight.id] && Boolean(String(highlight.note || '').trim()))
+    count + Number(!highlight.deleted && !notes.deleted_highlights?.[highlight.id] && Boolean(String(highlight.note || '').trim() || highlight.thoughts?.length))
   ), 0);
 }
 

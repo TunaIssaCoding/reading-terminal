@@ -1,5 +1,4 @@
-import { fit, trackEditor, revealEditor } from './editor.js';
-const HIGHLIGHT_TYPE = 'application/x-reading-highlight';
+import { fit, trackEditor } from './editor.js';
 let nextPaneId = 0;
 
 function element(tag, className, text) {
@@ -17,27 +16,17 @@ function highlightStart(highlight) {
   return position(highlight.start ?? highlight.start_offset ?? highlight.anchor?.start ?? highlight.anchor?.offset);
 }
 
-function quotedDraft(base, quote) {
-  const current = base.trimEnd();
-  return `${current}${current ? '\n\n' : ''}${quote}\n\n`;
-}
-
-function meaningfulText(value) {
-  return value.trim().replace(/\s+/g, ' ');
-}
-
 export class NotesPane {
-  constructor({ root, getItem, onChange, onOpen, onRemoveLink, onJump, notify }) {
+  constructor({ root, getItem, onChange, onOpen, onRemoveLink, onJump, onDelete, notify }) {
     this.root = root;
     this.getItem = getItem;
     this.onRemoveLink = onRemoveLink;
-    this.quoteDraft = null;
+    this.onDelete = onDelete;
     this.onChange = onChange;
     this.onOpen = onOpen;
     this.onJump = onJump;
     this.notify = notify;
     this.articleId = null;
-    this.dragDepth = 0;
     const id = `long-notes-${++nextPaneId}`;
     const editorSection = element('section', 'long-notes-section');
     const heading = element('h2', 'notes-section-heading');
@@ -51,13 +40,10 @@ export class NotesPane {
     this.textarea.placeholder = 'Your thoughts, questions, and connections…';
     this.textarea.disabled = true;
     this.textarea.spellcheck = true;
-    const hint = element('p', 'notes-editor-hint', 'Markdown supported. Drag a highlight here or choose Send to notes.');
+    const hint = element('p', 'notes-editor-hint', 'Markdown supported.');
     hint.id = `${id}-hint`;
     this.textarea.setAttribute('aria-describedby', hint.id);
-    this.dropStatus = element('p', 'notes-drop-status');
-    this.dropStatus.setAttribute('role', 'status');
-    this.dropStatus.setAttribute('aria-live', 'polite');
-    editorSection.append(heading, this.textarea, hint, this.dropStatus);
+    editorSection.append(heading, this.textarea, hint);
     const divider = element('hr', 'notes-divider');
     const marginSection = element('section', 'margin-notes-section');
     const marginHeading = element('h2', 'notes-section-heading', 'Highlights');
@@ -77,105 +63,38 @@ export class NotesPane {
     this.textarea.addEventListener('input', event => {
       this.autogrow();
       if (event.isComposing) return;
-      if (this.quoteDraft) {
-        const value = meaningfulText(this.textarea.value);
-        if (value === meaningfulText(this.quoteDraft.value)) return;
-        const unchanged = value === meaningfulText(this.quoteDraft.base);
-        this.quoteDraft = null;
-        if (unchanged) return;
-      }
       this.onChange?.(this.textarea.value);
-    });
-    this.textarea.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !this.quoteDraft) return;
-      event.preventDefault();
-      event.stopPropagation();
-      this.textarea.value = this.quoteDraft.base;
-      this.quoteDraft = null;
-      this.autogrow();
     });
     let previousWidth = 0;
     this.resize = new ResizeObserver(entries => {
       const width = entries[0].contentRect.width;
       if (width === previousWidth) return;
-      previousWidth = width; this.autogrow();
+      previousWidth = width; requestAnimationFrame(() => this.autogrow());
     });
     this.resize.observe(this.textarea);
     document.fonts?.ready.then(() => this.autogrow());
     root.addEventListener('click', event => {
       const target = event.target.nodeType === Node.ELEMENT_NODE ? event.target : event.target.parentElement;
       const link = target?.closest('a[data-article]');
-      if (link && root.contains(link)) {
+      if (!event.defaultPrevented && link && this.links.contains(link)) {
         event.preventDefault();
         this.onOpen?.(link.dataset.article);
       }
     });
-    const dropRoot = root.closest('aside') || root;
-    dropRoot.addEventListener('dragenter', event => {
-      if (!this.accepts(event)) return;
-      event.preventDefault();
-      this.dragDepth++;
-      root.classList.add('is-drag-over');
-      this.dropStatus.textContent = 'Drop to append this highlighted passage to Reflections.';
-    });
-    dropRoot.addEventListener('dragover', event => {
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = this.accepts(event) ? 'copy' : 'none';
-    });
-    dropRoot.addEventListener('dragleave', event => {
-      if (event.relatedTarget && dropRoot.contains(event.relatedTarget)) return;
-      this.dragDepth = Math.max(0, this.dragDepth - 1);
-      if (!this.dragDepth || !event.relatedTarget || !dropRoot.contains(event.relatedTarget)) this.clearDrag();
-    });
-    dropRoot.addEventListener('drop', event => {
-      const accepted = this.accepts(event);
-      this.clearDrag();
-      event.preventDefault();
-      if (!accepted) return;
-      try {
-        const highlight = JSON.parse(event.dataTransfer.getData(HIGHLIGHT_TYPE));
-        if (!highlight || typeof highlight.id !== 'string' || !highlight.id || typeof highlight.quote !== 'string' || !highlight.quote.trim()) {
-          this.notify?.('This drop was not a valid highlighted passage.');
-          return;
-        }
-        this.appendQuote(highlight.quote);
-      } catch {
-        this.notify?.('This drop was not a valid highlighted passage.');
-      }
-    });
-    document.addEventListener('dragend', () => this.clearDrag());
     this.updateMargins([]);
     this.updateLinks([]);
-  }
-
-  accepts(event) {
-    return this.articleId !== null && Array.from(event.dataTransfer?.types || []).includes(HIGHLIGHT_TYPE);
-  }
-
-  clearDrag() {
-    this.dragDepth = 0;
-    this.root.classList.remove('is-drag-over');
-    this.dropStatus.textContent = '';
   }
 
   autogrow() { fit(this.textarea); }
 
   setArticle(item, notes = {}) {
     const articleId = item ? String(item.id ?? item.slug) : null;
-    if (articleId !== this.articleId) this.quoteDraft = null;
     this.articleId = articleId;
     this.textarea.disabled = !item;
     const value = String(notes?.long_notes ?? '');
-    if (this.quoteDraft) {
-      if (value !== this.quoteDraft.base) {
-        this.quoteDraft.base = value;
-        this.quoteDraft.value = quotedDraft(value, this.quoteDraft.quote);
-        this.textarea.value = this.quoteDraft.value;
-      }
-    } else if (this.textarea.value !== value) this.textarea.value = value;
+    if (this.textarea.value !== value) this.textarea.value = value;
     this.autogrow();
     this.textarea.setAttribute('aria-label', item ? `Reflections for ${item.title || 'this article'}` : 'Reflections');
-    this.clearDrag();
     this.updateMargins(notes?.highlights || []);
     this.updateLinks(notes?.links || []);
   }
@@ -202,13 +121,14 @@ export class NotesPane {
       jump.addEventListener('click', () => this.onJump?.(highlight.id));
       quote.append(jump);
       const note = String(highlight.note || '').trim() ? element('p', 'margin-note-text', String(highlight.note)) : null;
-      const send = element('button', 'margin-send-button', 'Send quote to Reflections');
-      send.type = 'button';
-      send.disabled = this.articleId === null || !String(highlight.quote || '').trim();
-      send.addEventListener('click', () => this.appendQuote(highlight.quote));
       entry.append(quote);
       if (note) entry.append(note);
-      entry.append(send);
+      this.annotations?.appendThread(entry, highlight, false);
+      const remove = element('button', 'margin-delete', 'Delete highlight');
+      remove.type = 'button';
+      remove.disabled = !highlight.id || !this.onDelete;
+      remove.addEventListener('click', () => this.onDelete(structuredClone(highlight)));
+      entry.append(remove);
       fragment.append(entry);
     }
     this.margins.replaceChildren(fragment);
@@ -243,34 +163,5 @@ export class NotesPane {
 
   focus() {
     this.textarea.focus();
-  }
-
-  reviseQuote(quote) {
-    if (this.articleId === null || typeof quote !== 'string' || !quote.trim()) return false;
-    const base = this.quoteDraft?.base ?? this.textarea.value;
-    const quoted = quote.trim().replace(/\r\n?/g, '\n').split('\n').map(line => `> ${line}`).join('\n');
-    const value = quotedDraft(base, quoted);
-    this.quoteDraft = { base, quote: quoted, value };
-    this.textarea.value = value;
-    this.autogrow();
-    this.focus();
-    this.textarea.setSelectionRange(value.length, value.length);
-    revealEditor(this.textarea);
-    return true;
-  }
-
-  appendQuote(quote) {
-    if (this.articleId === null || typeof quote !== 'string' || !quote.trim()) return false;
-    this.quoteDraft = null;
-    const current = this.textarea.value.trimEnd();
-    const quoted = quote.trim().replace(/\r\n?/g, '\n').split('\n').map(line => `> ${line}`).join('\n');
-    this.textarea.value = `${current}${current ? '\n\n' : ''}${quoted}`;
-    this.autogrow();
-    this.onChange?.(this.textarea.value);
-    this.focus();
-    this.textarea.setSelectionRange(this.textarea.value.length, this.textarea.value.length);
-    revealEditor(this.textarea);
-    this.notify?.('Passage appended to Notes.');
-    return true;
   }
 }
