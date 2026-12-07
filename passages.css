@@ -1,0 +1,14 @@
+.passage-picker{width:min(540px,94vw);max-height:85dvh;overflow:auto;padding:22px;overflow-wrap:anywhere}
+.passage-picker header,.passage-picker footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.passage-picker h2{margin:0;font:26px var(--serif)}
+.passage-picker blockquote{margin:18px 0;border-left:2px solid var(--amber);padding-left:14px;font:17px/1.5 var(--serif)}
+.passage-picker input,.passage-picker textarea{width:100%;font-size:16px;margin-bottom:12px}
+.passage-picker textarea{min-height:100px}
+.passage-results button,.passage-jump{display:block;text-align:left;width:100%;border:0;padding:12px 0;font:16px/1.45 var(--serif);white-space:normal;overflow-wrap:anywhere}
+.passage-results button{border-bottom:1px solid var(--line);padding:12px}
+.passage-results small,.passage-links small,.passage-picker small{display:block;color:var(--accent);font:12px/1.5 var(--sans);margin-bottom:5px}
+.passage-links{margin:8px 0 20px}
+.passage-links section{margin:10px 0;padding:2px 15px 10px;background:var(--raised);border-left:2px solid var(--accent);border-radius:2px 6px 6px 2px}
+.passage-reason{font:14px/1.55 var(--sans);white-space:pre-wrap}
+.connect-passage,.passage-unlink{font-size:12px;color:var(--accent)}
+.passage-unlink{border:0;padding:6px 0;color:var(--muted)}

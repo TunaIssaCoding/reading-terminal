@@ -1,0 +1,28 @@
+.discovery-nav,.discovery-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.discovery-nav{margin:0 0 16px}
+.discovery-nav button,.discovery .revisit-toggle,.margin-note .revisit-toggle{font-size:12px;line-height:1.4;padding:7px 10px}
+.discovery-nav button[aria-pressed=true],.revisit-toggle[aria-pressed=true]{color:var(--accent);background:var(--raised);border-color:var(--accent)}
+dialog.discovery{width:min(680px,calc(100vw - 24px));padding:clamp(16px,4vw,32px);overflow-wrap:anywhere;overscroll-behavior:contain}
+.discovery .dialog-header{align-items:center;margin-bottom:18px}
+.discovery .dialog-header h2{margin:0}
+.discovery .dialog-header button{min-width:40px;min-height:40px}
+.discovery-tools input{font-size:16px;margin-bottom:10px}
+.discovery-summary,.discovery-meta{font:12px/1.6 var(--sans);color:var(--muted)}
+.discovery-list article{padding:20px 0;border-top:1px solid var(--line)}
+.discovery-list blockquote{margin:12px 0;padding-left:16px;border-left:2px solid var(--accent);font:18px/1.55 var(--serif);white-space:pre-wrap}
+.discovery-list p{font:15px/1.65 var(--sans);color:var(--text);margin:12px 0;white-space:pre-wrap}
+.discovery-actions{margin-top:8px;justify-content:space-between}
+.discovery-source{color:var(--accent);border:0;padding:6px 0;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.discovery-source:hover{text-decoration:underline}
+.discovery-source::after{content:" ↗"}
+.margin-note .revisit-toggle{margin:6px;border:0}
+.note-block:has(.revisit-toggle){padding-right:78px}
+.note-block:has(.revisit-toggle) .note-controls{right:0;opacity:1;gap:0}
+.note-controls button.revisit-toggle{font-size:18px;line-height:1}
+.note-controls .revisit-toggle[aria-pressed=true]{color:var(--accent)}
+@media(pointer:coarse){
+  .discovery-nav button,.discovery-actions button,.margin-note .revisit-toggle{min-height:44px}
+  .note-block:has(.revisit-toggle){padding-right:0}
+  .note-block:has(.revisit-toggle) .note-controls{position:static;justify-content:flex-end}
+  .note-block:has(.revisit-toggle) .note-controls button{width:44px;height:44px}
+}

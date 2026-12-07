@@ -1,3 +1,4 @@
+import { preview, preference, setupPreview, showScene, articleChanged, refresh } from './preview.js';
 import { fit } from './editor.js';
 import { ReadingStore, getSettings, saveSettings } from './store.js';
 import { Library, noteCount, tagLabel } from './library.js';
@@ -61,6 +62,7 @@ const pane = new NotesPane({ root: $('#notes-content'), onChange: value => {
   notes.long_notes = value; notes.long_notes_updated_at = now(); saveNotes();
 }, onOpen: openArticle, getItem: slug => libraryItems.find(item => item.slug === slug),
 onRemoveLink: slug => changeConnection('unkeep', slug), onJump: id => {
+  if (preview) document.dispatchEvent(new CustomEvent('previewjump', {detail:{slug:active.slug,id}}));
   closeDrawers(); reader.edit(id);
 }, notify });
 const reader = new Reader({ root: $('#article-body'), warnings: $('#anchor-warnings'), onChange: highlights => {
@@ -109,7 +111,7 @@ function items() {
     ...effectiveState(item, state[item.id]), notes: notesCache.get(item.slug) }));
 }
 // Library, Papers, Books & textbooks: the list, search, filters and Feeling lucky all work inside one collection.
-const COLLECTION_KEY = 'reading-collection';
+const COLLECTION_KEY = preference('reading-collection');
 const EMPTY_COLLECTION = {
   library: () => store?.local ? 'Nothing here yet. Add a library file to begin.' : 'Nothing here yet. Your bot adds what you bookmark.',
   papers: () => `No papers yet. ${store?.local ? 'Library files can add them' : 'When your bot adds one, it appears here'}.`,
@@ -208,6 +210,7 @@ function updateReaderButtons() {
 }
 let libraryTimer = 0, lastNoteEditAt = 0;
 function saveNotes() {
+  if (preview) queueMicrotask(refresh);
   lastNoteEditAt = Date.now();
   const countBefore = noteCount({ notes: notesCache.get(active.slug) });
   notes.updated_at = now(); notesCache.set(active.slug, structuredClone(notes));
@@ -358,6 +361,7 @@ async function openArticle(id, navigation = 'push', openingTime = null) {
       paneEl.scrollTop = Math.max(0, bodyStart + savedPosition * bodyEl.offsetHeight - paneEl.clientHeight);
     }
     requestAnimationFrame(() => { if (version === openVersion) articleReady = true; });
+    if (preview) articleChanged();
     renderLibrary(); $('#reading-progress').textContent = `${Math.round(savedPosition * 100)}%`;
   } catch (error) {
     if (version !== openVersion) return;
@@ -394,7 +398,7 @@ async function connect(settings = getSettings()) {
     if (slug === active?.slug && articleReady) {
       notes = merged; reader.updateHighlights(merged.highlights || []);
       notes.links ||= []; notes.hidden_links ||= [];
-      pane.setArticle(active, { ...notes, highlights: reader.getHighlights() }); botBox.render(bot, notes);
+      pane.setArticle(active, { ...notes, highlights: reader.getHighlights() }); botBox.render(bot, notes); if (preview) refresh();
     }
     renderLibrary();
   });
@@ -664,25 +668,25 @@ function setReadingSize(size, preserve = false) {
   if (editor) fit(editor);
   if (anchor) paneEl.scrollTop += anchor.getBoundingClientRect().top - before;
 }
-setReadingSize(localStorage.getItem('reading-size'));
+setReadingSize(localStorage.getItem(preference('reading-size')));
 $('.reading-sizes').addEventListener('click', event => {
   const button = event.target.closest('button[data-size]');
   if (!button) return;
   setReadingSize(button.dataset.size, true);
-  localStorage.setItem('reading-size', button.dataset.size);
+  localStorage.setItem(preference('reading-size'), button.dataset.size);
 });
 
-let theme = localStorage.getItem('reading-theme') || 'dark';
+let theme = localStorage.getItem(preference('reading-theme')) || 'dark';
 function setTheme() {
   document.documentElement.dataset.theme = theme;
   $('#theme-toggle').textContent = `${theme === 'dark' ? 'Dark' : 'Light'} theme`;
   $('#theme-toggle').setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`);
 }
 setTheme();
-$('#theme-toggle').addEventListener('click', () => { theme = theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('reading-theme', theme); setTheme(); });
+$('#theme-toggle').addEventListener('click', () => { theme = theme === 'dark' ? 'light' : 'dark'; localStorage.setItem(preference('reading-theme'), theme); setTheme(); });
 // The notes pane defaults to 40% of the desktop workspace.
 // A width you choose by dragging is kept on this device.
-const WIDTH_KEY = 'reading-notes-width-v2';
+const WIDTH_KEY = preference('reading-notes-width-v2');
 let width = Number(localStorage.getItem(WIDTH_KEY)) || 0;
 function setWidth(value) { width = Math.max(22, Math.min(55, value)); document.documentElement.style.setProperty('--notes-width', `${width}vw`); $('#notes-resizer').setAttribute('aria-valuenow', String(Math.round(width))); }
 function currentWidth() { return width || $('#notes-pane').getBoundingClientRect().width / innerWidth * 100 || 40; }
@@ -875,5 +879,30 @@ function refreshOpenNotes() {
 window.addEventListener('focus', refreshOpenNotes);
 setInterval(refreshOpenNotes, 30000);
 window.addEventListener('online', () => { if (store) persist(store.flush()); });
-closeDrawers(); void access.start();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => { /* The app still works when service workers are disabled. */ });
+closeDrawers();
+if (preview) {
+  if (!articleSlug()) history.replaceState(null, '', '#demo&article=a-library-that-remembers-why');
+  // Preview data belongs only to this experiment. Never connect a private library.
+  $('#advanced-connection').hidden = true;
+  await setupPreview({
+    reader, pane, notify, saveNotes, getActive:()=>active, getNotes:()=>notes, getItems:items,
+    async getAllNotes(){
+      const entries = await Promise.all((await store.getNoteSlugs()).map(async slug =>
+        [slug, active?.slug === slug ? notes : notesCache.get(slug) || await store.getNotes(slug)]));
+      if (active) entries.push([active.slug, notes]);
+      return Object.fromEntries(entries);
+    },
+    async open(slug,id){
+      document.dispatchEvent(new CustomEvent('previewjump',{detail:{slug,id}}));
+      await openArticle(slug);
+      if (!id) return;
+      const mark = reader.root.querySelector('mark[data-highlight="' + CSS.escape(id) + '"]');
+      if (!mark) return notify('This passage is no longer highlighted.');
+      mark.scrollIntoView({block:'center'});
+      mark.animate([{outline:'2px solid var(--amber)'},{outline:'2px solid transparent'}],{duration:1700});
+    }
+  });
+  await access.demo();
+  requestAnimationFrame(()=>requestAnimationFrame(showScene));
+} else void access.start();
+if (!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => { /* The app still works when service workers are disabled. */ });

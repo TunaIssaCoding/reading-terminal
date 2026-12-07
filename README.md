@@ -1,3 +1,5 @@
+> **Preview branch** · [Review all ten experiments side by side](preview/README.md). Open the portable review in a browser to try the original, one change at a time, or all ten together. The examples use fictional data.
+
 # Reading Terminal
 
 A static, local-first reading workspace. No build step, framework, backend, analytics, or third-party scripts. Unlock your private library with a passkey, with your own password as backup. **Explore the demo** uses 44 fictional records whose edits stay on that device and never touch GitHub; demo links use `#demo&article=…` and the isolated `demo:v2` namespace, and demo startup removes legacy `demo:v1` records. Opening the app reopens the article you were last reading; an `#article=` link opens that article instead.

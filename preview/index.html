@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reading Terminal · Design review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#242921;font:15px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+button,a,select{font:inherit;color:inherit}button,a{cursor:pointer}button{background:none;border:0}button:hover,a:hover{color:#426842}button:focus-visible,a:focus-visible{outline:3px solid #a58134}
+header,main{max-width:1320px;margin:auto;padding:0 4vw}header{display:flex;align-items:center;justify-content:space-between;height:78px;border-bottom:1px solid #d6d9ce}
+.brand{font:600 16px monospace;letter-spacing:-.8px}.brand span{font-weight:400;color:#606758}.brand b{color:#799451}
+.launch{background:#284534;color:white;padding:11px 19px;border-radius:7px;font-size:14px;font-weight:550}.launch:hover{background:#375b42;color:white}
+main{display:grid;grid-template-columns:235px 1fr;gap:4vw;padding-block:36px}
+small,.eyebrow{font:11px/1.5 monospace;letter-spacing:1.4px;text-transform:uppercase;color:#616d60}
+nav button{display:flex;align-items:center;text-align:left;gap:12px;width:100%;padding:11px 10px;border-radius:6px;font-size:14px}
+nav button span{color:#717966;font:12px monospace}nav button[aria-current=true]{background:#e1e8d9;color:#23472c;font-weight:600}
+nav{margin:14px 0 22px}aside p{color:#667061;font-size:13px;border-top:1px solid #d4d7ce;padding-top:16px}
+h1{font:normal clamp(30px,3.5vw,48px)/1.08 Georgia,serif;letter-spacing:-1.4px;margin:10px 0 12px}
+#desc{max-width:690px;color:#485146;font-size:16px;min-height:48px;margin:0 0 18px}
+.controls,.caption,footer,.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.switch{display:flex;padding:3px;background:#e5e7df;border-radius:8px}.switch button{border-radius:6px;padding:7px 15px;font-size:14px}.switch button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #0002;font-weight:600}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:22px 0;align-items:start}
+figure{margin:0;min-width:0}.caption{border-top:1px solid #c8ccbf;padding:12px 0;font-weight:600;font-size:14px}.link{text-decoration:underline;text-underline-offset:4px;color:#33593c;font-size:13px;padding:0}
+.shot{display:block;width:100%;padding:0;background:#e9eae2;border-radius:10px;overflow:hidden}.shot img{display:block;width:100%;max-width:390px;margin:auto}.wide img{max-width:none}
+footer{border-top:1px solid #d4d7ce;padding:14px 0}footer button{padding:7px 0}button:disabled{opacity:.4;cursor:default}
+dialog{width:100vw;height:100dvh;max-width:none;max-height:none;border:none;padding:0;background:#dddeda;color:#242921}dialog[open]{display:flex;flex-direction:column}
+.bar{padding:10px 17px;background:#f6f5ef;font-size:14px}.bar button,.bar select{padding:6px 12px;border:1px solid #aab2a2;border-radius:6px;background:transparent}.bar strong{margin-right:auto}
+iframe{width:100%;flex:1;border:0;margin:auto;background:#181a19;min-height:0}iframe.phone{max-width:410px}#zoom img{max-width:100%;max-height:calc(100dvh - 80px);margin:auto;object-fit:contain}
+#tip{padding:9px 16px;text-align:center;font-size:13px;background:#edf1e7}
+#choose{display:none}
+@media(max-width:850px){main{display:block;padding-top:18px}aside{display:none}#choose{display:block;width:100%;padding:10px;margin:0 0 18px;background:white;border:1px solid #c2c9bc;border-radius:6px}header{height:64px}.pair{gap:12px}.caption{display:grid}.caption button{text-align:left}.brand{font-size:13px}.launch{padding:9px 12px}.bar strong{display:none}#desc{min-height:0}.switch button{padding:7px 10px}}
+</style></head><body>
+<header><div class="brand">reading <span>terminal</span><b>_</b></div><button class="launch" id="all">Try all ten together ↗</button></header>
+<main><aside><small>Design review</small><nav></nav><p>Each comparison uses the same fictional library. The original is the app before these ten changes. Each demo keeps its own edits in this browser.</p></aside>
+<section><select id="choose" aria-label="Choose a feature"></select><div class="eyebrow" id="number"></div><h1></h1><p id="desc"></p>
+<div class="controls"><div class="switch"><button id="single">One change</button><button id="combined">All ten together</button></div><small id="device"></small></div>
+<div class="pair"><figure><div class="caption">Original <button class="link" id="old">Try original ↗</button></div><button class="shot" aria-label="Enlarge original"><img alt="Original app"></button></figure>
+<figure><div class="caption"><span id="label"></span><button class="link" id="try">Try this version ↗</button></div><button class="shot" aria-label="Enlarge preview"><img alt="Changed app"></button></figure></div>
+<footer><button id="prev">← Previous</button><small id="count"></small><button id="next">Next →</button></footer></section></main>
+<dialog id="live"><div class="bar"><button id="back">← Review</button><strong></strong><select aria-label="Preview width"><option value="">Full width</option><option value="phone">Phone width</option></select></div><div id="tip"></div><iframe title="Interactive Reading Terminal"></iframe></dialog>
+<dialog id="zoom"><div class="bar"><button>← Review</button></div><img alt="Enlarged comparison"></dialog>
+<script>
+const features=[
+['Silent highlighting','Drag across a sentence with your mouse. The passage stays marked without a floating toolbar. Start typing to annotate it, or click the highlight later.'],
+['Return to reading','Jump away from your place and use Return to reading to go back. Try opening Notes and selecting a distant highlight.'],
+['Collapsible annotations','Tap the amber dot beside a passage to read its note. Under ⋯ → View, switch between expanded notes, collapsed notes and a clean page.'],
+['Dated thoughts','Open a highlight in Notes and choose Add thought. The earlier entry stays intact so you can see how your interpretation changed.'],
+['My writing','Search your own words across the library. Try “question”, narrow the results to reflections or highlights, then follow a result to its source.'],
+['Revisit','Mark a passage with the circle in Notes. Find it later under ☰ → Revisit and clear the circle when you’re done.'],
+['End reflections','Write directly below the last paragraph, before the automated commentary. Open Notes to see the same reflection there.'],
+['Rediscovery','Open the left menu to continue an article, return to recent annotations or rediscover an older keeper. My writing and Revisit appear alongside these in the combined version.'],
+['Quiet reading','At phone width, scroll down to let the top bar slide away. Scroll up or tap the page to bring it back.'],
+['Connected passages','In Notes, follow the linked quotation to its source. Choose Connect passage to pair two highlights and explain why they belong together. The link appears at both ends.']
+];
+const $=s=>document.querySelector(s),num=n=>String(n).padStart(2,'0');
+const assets=null,app='../index.html';
+let n=1,all=false;
+features.forEach(([name],i)=>{
+ const b=document.createElement('button');b.innerHTML='<span>'+num(i+1)+'</span>'+name;b.onclick=()=>select(i+1,all);$('nav').append(b);
+ $('#choose').add(new Option(num(i+1)+'   '+name,i+1));
+});
+function select(i,together){location.hash=(together?'all':'one')+'-'+i}
+function draw(){
+ const [,mode,k]=location.hash.match(/^#(all|one)-(10|[1-9])$/)||['','one',1];n=+k;all=mode==='all';
+ $('#choose').value=n;$('#number').textContent='Experiment '+num(n)+' / 10';$('h1').textContent=features[n-1][0];$('#desc').textContent=features[n-1][1];
+ $('nav').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-current',i+1===n));
+ $('#single').setAttribute('aria-pressed',!all);$('#combined').setAttribute('aria-pressed',all);
+ $('#device').textContent=n===1?'Desktop · reader detail':'Phone · 390 px';
+ $('#label').textContent=all?'All ten together':'Only this change';
+ document.querySelectorAll('.shot').forEach((b,i)=>{const key=n+'-'+(i?(all?'all':n):'base');b.classList.toggle('wide',n===1);b.firstChild.src=assets?assets[key]:'shots/'+key+'.png';b.onclick=()=>{$('#zoom img').src=b.firstChild.src;$('#zoom').showModal()}});
+ $('#count').textContent=num(n)+' / 10';$('#prev').disabled=n===1;$('#next').disabled=n===10;
+}
+function run(v,scene){
+ const frame=$('iframe');$('#live strong').textContent=v==='all'?'All ten together':v==='base'?'Original':features[n-1][0];
+ $('#tip').textContent=!scene?'Explore all ten features in a fictional library. Switch to phone width to try the mobile reading bar.':v==='base'?'Original app with the same sample passages.':features[n-1][1];
+ frame.className=scene&&scene!==1?'phone':'';$('.bar select').value=frame.className;
+ const url=new URL(app,location.href);url.search='?preview='+v+'&scene='+scene;url.hash='demo&article=a-library-that-remembers-why';
+ frame.src=url;$('#live').showModal();
+}
+$('.bar select').onchange=e=>$('iframe').className=e.target.value;
+$('#all').onclick=()=>run('all',0);$('#try').onclick=()=>run(all?'all':n,n);$('#old').onclick=()=>run('base',n);
+$('#back').onclick=()=>$('#live').close();$('#live').onclose=()=>$('iframe').src='about:blank';$('#zoom button').onclick=()=>$('#zoom').close();
+$('#single').onclick=()=>select(n,false);$('#combined').onclick=()=>select(n,true);$('#choose').onchange=e=>select(+e.target.value,all);
+for(const [id,delta] of [['prev',-1],['next',1]])$('#'+id).onclick=()=>{select(n+delta,all);window.scrollTo(0,0)};
+window.onhashchange=draw;draw();
+</script></body></html>

@@ -1,3 +1,4 @@
+import { preference } from './preview.js';
 import { libraryFields, displaySourceLabel } from './model.js';
 
 const PROGRESS = ['new', 'reading', 'finished', 'let_go'];
@@ -43,11 +44,11 @@ export class Library {
     this.focusedId = null;
     this.groups = [];
     this.densityToggle = root.ownerDocument.getElementById('library-density');
-    this.setDensity(localStorage.getItem('reading-library-density'));
+    this.setDensity(localStorage.getItem(preference('reading-library-density')));
     this.densityToggle?.addEventListener('click', () => {
       const density = root.dataset.density === 'compact' ? 'comfortable' : 'compact';
       this.setDensity(density);
-      localStorage.setItem('reading-library-density', density);
+      localStorage.setItem(preference('reading-library-density'), density);
     });
     root.addEventListener('click', event => {
       const control = event.target.closest('button[data-action]');

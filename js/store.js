@@ -1,3 +1,4 @@
+import { preference } from './preview.js';
 import { demoLibrary, demoArticles, demoNotes, demoSummaries, demoState, demoMeta, demoQueue, demoEdition } from './demo.js';
 import { migrateState, libraryFields } from './model.js';
 import { localDate, parseEdition } from './edition.js';
@@ -434,7 +435,7 @@ export class ReadingStore extends EventTarget {
     this.demo = !this.settings.token;
     // A library on this device: no account and no network, like the demo but empty and kept between visits.
     this.local = this.demo && settings?.local === true;
-    this.namespace = this.local ? 'local:v1' : this.demo ? 'demo:v2' : JSON.stringify([this.settings.owner.toLowerCase(), this.settings.repo.toLowerCase(), this.settings.branch]);
+    this.namespace = this.local ? 'local:v1' : this.demo ? preference('demo:v2') : JSON.stringify([this.settings.owner.toLowerCase(), this.settings.repo.toLowerCase(), this.settings.branch]);
     this._journalKey = `reading-terminal.pending:${this.namespace}`;
     this._cache = new Map();
     this._queue = new Map();

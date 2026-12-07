@@ -318,7 +318,7 @@ export class Reader {
     this.highlightButton.hidden = !!existing;
     this.removeButton.hidden = !existing;
     this.selectionRange = range.cloneRange();
-    this.actions.hidden = !!this.mouseSelection;
+    this.actions.hidden = !!this.mouseSelection || !!(existing && this.annotations?.silent());
     if (!this.actions.hidden) this.positionActions();
   }
   positionActions() {
@@ -424,7 +424,7 @@ export class Reader {
     this.lines.forEach(line => line.gap.replaceChildren());
     const placed = this.anchors.filter(a => a.start !== undefined).sort((a, b) => a.start - b.start);
     for (const { h, noteAt } of placed) {
-      if (!h.note?.trim() && this.active !== h.id) continue;
+      if (!h.note?.trim() && this.active !== h.id && !this.annotations?.hasHistory(h.id)) continue;
       const line = this.lines.find(value => value.end === noteAt) || this.lines.findLast(value => value.start < noteAt);
       if (!line) continue;
       const block = this.noteBlock(h);
@@ -432,6 +432,7 @@ export class Reader {
       const editor = block.querySelector('.note-editor');
       if (editor) fit(editor);
     }
+    this.annotations?.decorateReader();
     if (focus) this.focusNote(focus.id, focus.offset, false);
   }
   noteBlock(h) {
