@@ -138,7 +138,6 @@ export class Reader {
   }
   setArticle(markdown, highlights = []) {
     this.folded = new Set();
-    this.annotations?.clearDrafts();
     this.markdown = markdown; this.highlights = structuredClone(highlights);
     this.active = null; this.pendingNote = null; this.selection = null; this.closeActions(); this.layout();
   }
@@ -432,7 +431,7 @@ export class Reader {
       note.setAttribute('aria-label', `Edit note: ${h.note}`);
       block.append(note);
     }
-    this.annotations?.appendThread(block, h, true);
+    this.annotations?.appendThread(block, h);
     return block;
   }
   focusNote(id, offset, opening = true) {

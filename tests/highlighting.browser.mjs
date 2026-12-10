@@ -61,6 +61,9 @@ try {
       assert.equal(await page.evaluate(() => getSelection().isCollapsed), true);
       await mark.first().tap();
       assert.equal(await editor.evaluate(el => el === document.activeElement), true);
+      await editor.fill('My mobile note');
+      assert.equal(await page.getByRole('button', { name: /add thought/i, includeHidden: true }).count(), 0);
+      assert.equal(await page.locator('.margin-note-text').textContent(), 'My mobile note');
       await mark.first().tap();
       assert.equal(await editor.count(), 0);
     } else {
@@ -96,20 +99,18 @@ try {
       assert.equal(await editor.inputValue(), 'r');
       const active = page.locator('.annotation-open');
       assert.equal(await active.locator('.thought-date').count(), 0);
-      await active.locator('.thought-add').click();
-      await active.locator('.thought-input').fill('A later perspective');
-      await active.locator('.thought-save').click();
-      assert.equal(await active.locator('.thought-date').count(), 2);
-      const item = await page.evaluate(() => saved.find(h => h.note === 'r'));
-      assert.equal(item.thoughts[0].text, 'A later perspective');
-      assert.ok(item.thoughts[0].id && Date.parse(item.thoughts[0].date));
+      await editor.fill('A later perspective');
+      assert.equal(await page.getByRole('button', { name: /add thought/i, includeHidden: true }).count(), 0);
+      assert.equal(await active.locator('textarea').count(), 1);
+      assert.equal(await page.locator('.margin-note-text').last().textContent(), 'A later perspective');
       await mark.last().click();
       assert.equal(await editor.count(), 0);
-      assert.equal(await page.locator('.note-block .thought-body').isVisible(), false);
+      const revised = page.locator('.note-block .note-text', { hasText: 'A later perspective' });
+      assert.equal(await revised.isVisible(), false);
       await page.locator('[data-annotation-mode=expanded]').click();
-      assert.equal(await page.locator('.note-block .thought-body').isVisible(), true);
+      assert.equal(await revised.isVisible(), true);
       await page.locator('[data-annotation-mode=clean]').click();
-      assert.equal(await page.locator('.note-block .thought-body').isVisible(), false);
+      assert.equal(await revised.isVisible(), false);
       assert.equal(await page.evaluate(() => saved[0].note), 'j is the first letter');
     }
     assert.deepEqual(errors, []);

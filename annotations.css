@@ -13,15 +13,6 @@
 .thought-entry { margin-top: .7em; padding-top: .7em; border-top: 1px solid var(--line); }
 .thought-date { margin: 0 0 .35em; color: var(--muted); font: 11px/1.5 var(--mono); letter-spacing: .03em; }
 .thought-body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--amber); font: italic max(16px, calc(var(--reading-size, 18px) * .9))/1.55 var(--serif); }
-.thought-thread button { border: 0; padding: 5px 0; margin: 3px 14px 0 0; font: 12px/1.5 var(--sans); color: var(--accent); background: transparent; }
-.thought-thread button:hover { text-decoration: underline; }
-.thought-thread .thought-save { padding: 6px 11px; background: var(--accent); color: var(--bg); }
-.thought-thread .thought-cancel { color: var(--muted); }
-.thought-form { margin: 9px 0; }
-.thought-input { display: block; width: 100%; min-height: 4em; box-sizing: border-box; padding: 8px 10px; resize: none; overflow: hidden; font: 16px/1.55 var(--serif); }
-@media (pointer: coarse) {
-  .thought-thread button { min-height: 44px; }
-}
 .article-body .source-run[data-highlight] { cursor: pointer; }
 .article-body .note-block { padding-right: 0; }
 .margin-delete { color: var(--muted); font: 12px var(--sans); border: 0; padding: 6px 0; background: transparent; }
@@ -32,4 +23,3 @@
 #interpretation { margin: 18px 0; }
 #interpretation summary { cursor: pointer; font: 600 14px/1.5 var(--sans); }
 #interpretation #bot-box { margin: 10px 0 0; }
-#notes-content .thought-input { min-height: 4em; font: 16px/1.55 var(--serif); }

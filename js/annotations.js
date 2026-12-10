@@ -1,9 +1,7 @@
-import { fit, trackEditor, revealEditor } from './editor.js';
-
 const modes = {
   expanded: ['Expanded', 'Read your notes alongside the text.'],
   collapsed: ['Collapsed', 'An amber dot marks a note. Tap the passage to open or close it.'],
-  clean: ['Clean', 'Read without annotations. Your highlights and thoughts remain in Notes.']
+  clean: ['Clean', 'Read without annotations. Your highlights and notes remain in the Notes pane.']
 };
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -23,7 +21,7 @@ function button(cls, text, action) {
 
 function stamp(value) {
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return element('span', 'thought-date', 'Original thought');
+  if (!Number.isFinite(date.getTime())) return element('span', 'thought-date', 'Original note');
   const label = element('time', 'thought-date', dateFormat.format(date));
   label.dateTime = date.toISOString();
   return label;
@@ -66,10 +64,8 @@ function setupPicker(reader) {
   apply(Object.hasOwn(modes, saved) ? saved : 'collapsed');
 }
 
-export function setupAnnotations({ reader, pane, notify }) {
+export function setupAnnotations({ reader, pane }) {
   setupPicker(reader);
-  // Drafts survive reflow and switching between passages, but never outlive the article.
-  const drafts = new Map();
 
   function markNotes() {
     const last = new Map();
@@ -82,82 +78,21 @@ export function setupAnnotations({ reader, pane, notify }) {
     }
   }
 
-  function compose(id, inline, thread, opener) {
-    const form = element('form', 'thought-form');
-    const input = element('textarea', 'thought-input');
-    input.rows = 2;
-    input.placeholder = 'What do you think now?';
-    input.setAttribute('aria-label', 'New thought');
-    input.value = drafts.get(id)?.text || '';
-    input.dataset.id = id;
-    trackEditor(input);
-    const save = element('button', 'thought-save', 'Save thought');
-    save.type = 'submit';
-    const update = () => {
-      drafts.set(id, { inline, text: input.value });
-      save.disabled = !input.value.trim();
-      fit(input);
-    };
-    input.addEventListener('input', update);
-    function dismiss() {
-      drafts.delete(id);
-      form.remove();
-      opener.hidden = false;
-      opener.focus({ preventScroll: true });
-    }
-    input.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !event.isComposing) {
-        event.preventDefault();
-        event.stopPropagation();
-        dismiss();
-      }
-    });
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      const text = input.value.trim();
-      if (!text) return;
-      const item = reader.highlights.find(h => h.id === id && !h.deleted);
-      if (!item) { notify('This highlight is no longer available.'); return; }
-      const date = new Date().toISOString();
-      (item.thoughts ||= []).push({ id: crypto.randomUUID(), date, text });
-      item.updated_at = date;
-      drafts.delete(id);
-      reader.changed();
-      reader.renderNotes();
-      const host = inline ? reader.root.querySelector(`.note-block[data-id="${CSS.escape(id)}"]`)
-        : pane.margins.querySelector(`[data-highlight-id="${CSS.escape(id)}"]`);
-      const next = host?.querySelector('.thought-add');
-      next?.focus({ preventScroll: true });
-      next?.scrollIntoView({ block: 'nearest' });
-    });
-    form.append(input, save, button('thought-cancel', 'Cancel', dismiss));
-    thread.append(form);
-    opener.hidden = true;
-    update();
-    return input;
-  }
-
-  function appendThread(container, item, inline) {
-    const entries = item.thoughts || [];
+  // Keep previously saved dated entries visible without creating another editor.
+  function appendThread(container, item) {
+    const entries = item.thoughts;
+    if (!entries?.length) return;
     const original = container.querySelector('.note-text, .note-editor, .margin-note-text');
     const hasOriginal = !!item.note?.trim();
-    if (!entries.length && !hasOriginal && !(inline && reader.active === item.id)) return;
     const thread = element('span', 'thought-thread');
-    if (entries.length && hasOriginal && original) original.before(stamp(item.created_at || item.updated_at));
+    if (hasOriginal && original) original.before(stamp(item.created_at || item.updated_at));
     for (const entry of entries) {
       const row = element('span', 'thought-entry');
       if (entries.length + Number(hasOriginal) > 1) row.append(stamp(entry.date));
       row.append(element('span', 'thought-body', entry.text));
       thread.append(row);
     }
-    const add = button('thought-add', '+ Add thought', () => {
-      const input = compose(item.id, inline, thread, add);
-      input.focus({ preventScroll: true });
-      revealEditor(input);
-    });
-    thread.append(add);
     container.append(thread);
-    if (drafts.get(item.id)?.inline === inline) compose(item.id, inline, thread, add);
   }
 
   function notePresenceChanged(editor, item) {
@@ -174,6 +109,6 @@ export function setupAnnotations({ reader, pane, notify }) {
     }
   }
 
-  reader.annotations = { markNotes, appendThread, notePresenceChanged, clearDrafts: () => drafts.clear() };
+  reader.annotations = { markNotes, appendThread, notePresenceChanged };
   pane.annotations = { appendThread };
 }

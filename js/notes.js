@@ -123,7 +123,7 @@ export class NotesPane {
       const note = String(highlight.note || '').trim() ? element('p', 'margin-note-text', String(highlight.note)) : null;
       entry.append(quote);
       if (note) entry.append(note);
-      this.annotations?.appendThread(entry, highlight, false);
+      this.annotations?.appendThread(entry, highlight);
       const remove = element('button', 'margin-delete', 'Delete highlight');
       remove.type = 'button';
       remove.disabled = !highlight.id || !this.onDelete;

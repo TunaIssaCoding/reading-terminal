@@ -922,7 +922,7 @@ window.addEventListener('focus', () => {
 });
 setInterval(refreshOpenNotes, 30000);
 window.addEventListener('online', () => { if (store) persist(store.flush()); });
-setupAnnotations({reader, pane, notify});
+setupAnnotations({reader, pane});
 setupFlow({reader, pane, getActive:()=>active, open:openArticle});
 setupDiscovery({getItems:items, getAllNotes:allWriting, open:openWriting, notify});
 closeDrawers(); void access.start();
